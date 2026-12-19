@@ -260,6 +260,78 @@ fn log_selection_diff_and_search() {
     assert_eq!(d.next(), json!({"op":"log","query":"前一条","before":null}));
 }
 
+fn path_bounds(d: &Driver, name: &str) -> cpui::accesskit::Rect {
+    d.ctx
+        .accessibility()
+        .nodes
+        .iter()
+        .find(|(_, n)| n.value().or(n.label()) == Some(name))
+        .and_then(|(_, n)| n.bounds())
+        .expect("path in changed files table")
+}
+
+#[test]
+fn long_paths_scroll_to_the_filename_and_keep_the_diff_target() {
+    let mut d = Driver::new("log");
+    let long = format!(
+        "/trunk/{}installation-guide.docx",
+        "很长的中文目录/".repeat(10)
+    );
+    let mut paths = vec![
+        json!(["M", "/trunk/a.txt", "", ""]),
+        json!(["A", long, "/old", "7"]),
+    ];
+    paths.extend((0..20).map(|i| json!(["M", format!("/trunk/code-{i}"), "", ""])));
+    d.reply(json!({"entries":[
+        {"revision":10,"author":"a","date":"2026-12-19","message":"demo","paths":paths}
+    ],"more":false}));
+    let start = path_bounds(&d, &long);
+    let window_width = d.surface.snapshot().width as f64;
+    assert!(start.x1 > window_width);
+    d.ctx.input.pointer = Some((start.x0 as f32 + 20., start.y0 as f32 + 5.));
+    d.frame();
+    d.press();
+    d.key(Key::Right);
+    assert!(path_bounds(&d, &long).x0 < start.x0);
+    d.key(Key::Left);
+    assert_eq!(path_bounds(&d, &long).x0, start.x0);
+    d.ctx.input.scroll_x = 10_000.;
+    d.frame();
+    let end = path_bounds(&d, &long);
+    assert!(end.x1 < window_width && end.x1 > window_width - 100.);
+    d.ctx.input.scroll = 20.;
+    d.frame();
+    let after = path_bounds(&d, &long);
+    assert!(after.y0 < end.y0);
+    assert_eq!(after.x0, end.x0);
+    d.key(Key::Enter);
+    assert_eq!(d.next(), json!({"op":"diff","revision":10,"index":1}));
+}
+
+#[test]
+fn offscreen_paths_set_the_scroll_range_and_short_revisions_reset_it() {
+    let mut d = Driver::new("log");
+    let mut paths: Vec<_> = (0..40)
+        .map(|i| json!(["M", format!("/src/{i}"), "", ""]))
+        .collect();
+    paths.push(json!(["A", "/feature".repeat(30), "", ""]));
+    d.reply(json!({"entries":[
+        {"revision":10,"author":"a","date":"2026-12-19","message":"demo","paths":paths},
+        {"revision":9,"author":"a","date":"2026-12-18","message":"older","paths":[["M","/src/0","",""]]}
+    ],"more":false}));
+    let start = path_bounds(&d, "/src/0");
+    d.ctx.input.pointer = Some((start.x0 as f32 + 5., start.y0 as f32 + 5.));
+    d.frame();
+    d.ctx.input.scroll_x = 60.;
+    d.frame();
+    assert!(path_bounds(&d, "/src/0").x0 < start.x0);
+    d.key(Key::Down);
+    d.frame();
+    d.ctx.input.scroll_x = 60.;
+    d.frame();
+    assert_eq!(path_bounds(&d, "/src/0").x0, start.x0);
+}
+
 #[test]
 fn diff_wraps_long_lines_at_the_minimum_window_width() {
     struct Preview(Diff, Config);

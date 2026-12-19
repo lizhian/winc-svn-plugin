@@ -55,6 +55,7 @@ Drafts stay in memory. Winc 0.3.798 limits background commands to one hour. Copy
 
 - Press ⌘9 / Alt+9 in Winc or the staging window, or click the clock icon. Right-click a file to view its history separately. Each working copy and file reuses its own log window.
 - Select a revision to see its full message, changed paths and copy sources. Times use the local time zone. Drag the dividers to resize the panes.
+- To read long paths, swipe horizontally or drag the scrollbar at the bottom of **Changed paths**. With the table focused, use the Left and Right arrow keys.
 - Press ⌘F / Ctrl+F and type to filter loaded commits. Press Enter or click Search to search the repository history by author, path or message. Use `r123` to look up a revision. **Load older** fetches the next page. The log limit in settings defaults to 50 per page.
 - Double-click a revision or path, or press Enter, to open its diff. Use ⌘C / Ctrl+C to copy a revision number or a path. Refresh with F5 or ⌘R / Ctrl+R. Escape clears the search before closing the window.
 - Browsing is read-only. If credentials expire, authenticate in Winc first. For text output, use the commands labeled **as text in editor**.

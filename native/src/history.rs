@@ -1,6 +1,6 @@
 use crate::view::{file_icon, ink};
 use crate::{Actions, Config, icon, refresh_key};
-use cpui::{IconName as I, Key, Shortcut, TableColumn as Col, Ui};
+use cpui::{Font, IconName as I, Key, Scrollbar, Shortcut, TableColumn as Col, Ui};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
@@ -408,10 +408,32 @@ impl History {
                     .text_sm()
                     .font_medium();
             });
-            let cols = [Col::new(c.t("ui.status")).w(66), Col::new(c.t("ui.path"))];
             let table = ui.key(entry.revision, |ui| {
+                const ICON: f32 = 15.;
+                const BRANCH: f32 = 14.;
+                const GAP: f32 = 6.;
+                // CPUI scrolls the table when its columns exceed the viewport.
+                // Measure all paths once per revision, including rows outside the virtual list.
+                let fonts = ui.font_system().clone();
+                let width = ui.local((fonts.revision(), t.font_size.to_bits()), || {
+                    let font = Font::ui(t.font_size);
+                    entry
+                        .paths
+                        .iter()
+                        .map(|(_, name, source, _)| {
+                            let copy = if source.is_empty() { 0. } else { GAP + BRANCH };
+                            ICON + GAP + fonts.measure(font, name).ceil() + copy
+                        })
+                        .fold(66., f32::max)
+                });
+                let cols = [
+                    Col::new(c.t("ui.status")).w(66),
+                    Col::new(c.t("ui.path")).w(width),
+                ];
                 ui.table(&cols, entry.paths.len())
                     .row_height(28)
+                    .scrollbar(Scrollbar::Auto)
+                    .scrollbar_gutter()
                     .h_fill()
                     .selected(&mut path)
                     .show(|row, i| {
@@ -419,12 +441,12 @@ impl History {
                         let color = ink(t, action);
                         row.text(action).text_color(color).font_medium();
                         row.cell(|ui| {
-                            ui.row().w_fill().gap(6).children(|ui| {
-                                ui.icon(file_icon(name, false)).size(15).text_color(color);
-                                ui.text(name).w_fill().truncate();
+                            ui.row().w_fill().gap(GAP).children(|ui| {
+                                ui.icon(file_icon(name, false)).size(ICON).text_color(color);
+                                ui.text(name).w_fill();
                                 if !source.is_empty() {
                                     ui.icon(I::GitBranch)
-                                        .size(14)
+                                        .size(BRANCH)
                                         .text_color(t.muted_foreground);
                                 }
                             })
