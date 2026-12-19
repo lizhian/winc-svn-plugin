@@ -2,6 +2,7 @@
 import json
 import subprocess
 from threading import Timer
+from xml.etree import ElementTree as ET
 
 from test_plugin import FILE, WorkingCopyCase
 
@@ -69,7 +70,11 @@ class BridgeTests(WorkingCopyCase):
         self.request("commit", error=True)  # Expired confirmations cannot be replayed.
         self.request("prepare", message=message)
         self.request("commit")
-        self.assertIn(message, self.svn("log", "-r", "HEAD"))
+        # Plain svn log may print '?' on an English Windows code page.
+        # Compare the actual UTF-8 revision property and the window's rendering input.
+        log = ET.fromstring(self.svn("log", "--xml", "-r", "HEAD"))
+        self.assertEqual(log.findtext("logentry/msg"), message)
+        self.assertEqual(self.request("log", query="")["entries"][0]["message"], message)
         self.assertEqual(self.svn("cat", "-r", "HEAD", "other.txt"), "base\n")
 
     def test_stale_rows_and_added_directory(self):

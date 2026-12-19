@@ -1,6 +1,6 @@
 //! Drive the same CPUI widgets as the desktop without needing a window server.
 use super::*;
-use cpui::{Context, Offscreen, Theme, accesskit::Role};
+use cpui::{Context, Offscreen, accesskit::Role};
 use serde_json::json;
 use std::sync::mpsc::Receiver;
 
@@ -30,7 +30,7 @@ impl Driver {
             (Screen::Stage(Stage::new(&cfg)), 574., 770.)
         };
         let mut me = Self {
-            ctx: Context::new(Theme::dark()),
+            ctx: Context::new(options(&cfg, "SVN").themes.1),
             surface: Offscreen::new(w, h, 1.).unwrap(),
             app: Desktop {
                 actions: Actions::new(bridge.send.clone()),
@@ -258,4 +258,57 @@ fn log_selection_diff_and_search() {
     d.frame();
     d.key(Key::Enter);
     assert_eq!(d.next(), json!({"op":"log","query":"前一条","before":null}));
+}
+
+#[test]
+fn diff_wraps_long_lines_at_the_minimum_window_width() {
+    struct Preview(Diff, Config);
+    impl App for Preview {
+        fn ui(&mut self, ui: &mut Ui<'_>) {
+            self.0.draw(ui, &self.1);
+        }
+    }
+    let config = Config {
+        light: true,
+        ..Config::default()
+    };
+    let mut ctx = Context::new(options(&config, "SVN").themes.0);
+    let text = format!(
+        "Index: a.txt\n@@ -1 +1 @@\n-old\n+{}\n",
+        "added text ".repeat(16)
+    );
+    let mut app = Preview(Diff::new("SVN", text), config);
+    let mut surface = Offscreen::new(420., 260., 1.).unwrap();
+    ctx.frame(&mut surface, &mut app);
+    ctx.frame(&mut surface, &mut app);
+    let tree = ctx.accessibility();
+    let height = |prefix: &str| {
+        let b = tree
+            .nodes
+            .iter()
+            .find(|(_, n)| {
+                n.value()
+                    .or(n.label())
+                    .is_some_and(|s| s.starts_with(prefix))
+            })
+            .and_then(|(_, n)| n.bounds())
+            .unwrap_or_else(|| panic!("missing {prefix}"));
+        b.y1 - b.y0
+    };
+    assert!(height("+added") > height("-old") * 2.);
+}
+
+#[test]
+fn missing_file_is_never_deleted_by_a_checkbox_alone() {
+    let mut d = Driver::new("files");
+    let mut data = snapshot("");
+    data["groups"][0]["files"][0]["row"][1] = json!("!");
+    d.reply(data);
+    d.click(Role::CheckBox, "a.txt");
+    d.frame();
+    assert!(d.app.actions.prompt.as_ref().is_some_and(|p| p.danger));
+    assert!(d.requests.try_recv().is_err());
+    d.click(Role::Button, "Cancel");
+    assert!(d.app.actions.prompt.is_none());
+    assert!(d.requests.try_recv().is_err());
 }

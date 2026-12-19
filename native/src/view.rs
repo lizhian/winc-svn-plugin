@@ -196,7 +196,7 @@ impl Diff {
                 ui.text(c.t("log.noDiff")).muted();
             }
             ui.list(self.lines.len())
-                .row_height(23)
+                .estimated_row_height(23)
                 .fill()
                 .show(|ui, i| {
                     let line = self.text[self.lines[i].clone()].trim_end_matches(['\n', '\r']);
@@ -214,7 +214,9 @@ impl Diff {
                         (t.foreground, 0.)
                     };
                     ui.row()
-                        .fill()
+                        .w_fill()
+                        .min_h(23)
+                        .py(3)
                         .px(12)
                         .bg(t.background.mix(ink, tint))
                         .children(|ui| {
@@ -223,9 +225,7 @@ impl Diff {
                                 .text_sm()
                                 .text_color(ink)
                                 .w_fill()
-                                .truncate()
-                                .selectable()
-                                .tooltip(line);
+                                .selectable();
                         });
                 });
         });
