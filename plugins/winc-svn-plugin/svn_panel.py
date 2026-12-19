@@ -159,7 +159,12 @@ class Panel:
         self.poll_id = self.root.after(45, self.poll)
         self.periodic_id = self.root.after(6000, self.periodic)
         self.root.bind("<FocusIn>", self.refocus, add="+")
-        root.after_idle((self.message if focus == "commit" else self.files).focus_set)
+        root.after_idle(self.show, focus)
+
+    def show(self, focus):
+        self.root.deiconify()
+        self.root.lift()
+        (self.message if focus == "commit" else self.files).focus_force()
 
     def px(self, n):
         return round(n * self.scale)
@@ -236,9 +241,7 @@ class Panel:
             if request in (b"K", b"0"):
                 self.signal.seek(1)
                 self.signal.write(b" ")
-                self.root.deiconify()
-                self.root.lift()
-                (self.message if request == b"K" else self.files).focus_force()
+                self.show("commit" if request == b"K" else "files")
                 self.refresh(True)
         if self.result and self.result[0].done():
             future, done = self.result

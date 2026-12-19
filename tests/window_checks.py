@@ -175,11 +175,18 @@ class WindowTests(WorkingCopyCase):
         with window_session("files") as signal:
             self.ui.signal = signal
             self.ui.message.insert("1.0", "work in progress")
+            self.ui.message.mark_set("insert", "end-1c")
+            draft = self.ui.draft()
             for command, target in [("focus-commit", self.ui.message), ("open-panel", self.files)]:
                 argv, cwd, env = self.command(command)
                 subprocess.run(argv, cwd=cwd, env=env, check=True, timeout=10)
                 self.wait(lambda: self.root.focus_get() is target)
-                self.assertEqual(self.ui.draft(), "work in progress")
+                self.assertEqual(self.ui.draft(), draft)
+                if target is self.ui.message:
+                    target.event_generate("<KeyPress-x>")
+                    self.root.update()
+                    draft += "x"
+                    self.assertEqual(self.ui.draft(), draft)
             self.ui.signal = None
 
     def test_hover_controls_and_cancel_revert(self):

@@ -343,6 +343,8 @@ class WorkingCopyTests(WorkingCopyCase):
         self.invoke("delete")
         self.assertTrue((self.wc / FILE).exists())
         self.assertIn("D       " + FILE, self.invoke("status"))
+        self.assertEqual(self.record_winc("compare")["contents"], ["一\n二\n三\n四\n", ""])
+        self.assertEqual((self.wc / FILE).read_bytes(), "一\n二\n三\n四\n".encode())
 
     def test_caret_rollbacks_are_undoable_buffer_edits(self):
         for line, before, after in [

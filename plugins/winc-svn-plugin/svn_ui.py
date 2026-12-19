@@ -312,17 +312,20 @@ def compare(name, revision):
     path = Path(name)
     if path.is_dir():
         raise ValueError(text("script.diffFile"))
-    if revision == "PREV" and any(code in "MADRC?" for _, code, _ in changes(name)):
+    change = next(changes(name), None)
+    if revision == "PREV" and change and change.code in "MADRC?":
         revision = "BASE"
     with tempfile.TemporaryDirectory(prefix="winc-svn-") as directory:
         left = Path(directory, revision + "-" + path.name)
         right = path.absolute()
-        if revision == "BASE" and any(code in ("A", "?") for _, code, _ in changes(name)):
+        if revision == "BASE" and change and change.code in ("A", "?"):
             left.touch()
         else:
             left.write_bytes(svn("cat", "-r", revision, "--", peg(name)))
         left.chmod(0o400)
-        if not path.exists():
+        # svn delete --keep-local leaves the old bytes on disk. The staged
+        # change is still a deletion, so the working side should be empty.
+        if not path.exists() or (change and change.code == "D"):
             right = Path(directory, "deleted-" + path.name)
             right.touch()
             right.chmod(0o400)
