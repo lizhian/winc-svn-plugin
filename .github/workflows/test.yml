@@ -1,0 +1,74 @@
+name: SVN plugin tests
+
+on:
+  push:
+    branches: ['**']
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-2025, macos-15]
+    env:
+      WINC_RELEASE: https://github.com/DEEIX-AI/Winc/releases/download/v0.3.798
+      PYTHONUTF8: '1'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.13'
+
+      - name: Install SVN and Winc on Linux
+        if: runner.os == 'Linux'
+        working-directory: ${{ runner.temp }}
+        run: |
+          curl -fsSL --retry 3 "$WINC_RELEASE/Winc-0.3.798-linux-x64.deb" -o winc.deb
+          echo 'c6a6d2e6e1fac682a907f16e91a567707456ed7965d967c2a866a4c3eeb5fb76  winc.deb' | sha256sum -c -
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends subversion ./winc.deb
+
+      - name: Install SVN and Winc on Windows
+        if: runner.os == 'Windows'
+        working-directory: ${{ runner.temp }}
+        run: |
+          Invoke-WebRequest https://www.visualsvn.com/files/Apache-Subversion-1.15.0-x64.zip -OutFile svn.zip
+          if ((Get-FileHash svn.zip).Hash -ne '98bb798dd6c70cc875b9bdacd600594351cf88f0a39a831a5055df061c871bb5') { throw 'SVN checksum mismatch' }
+          Expand-Archive svn.zip -DestinationPath svn
+          "$env:RUNNER_TEMP\svn\bin" >> $env:GITHUB_PATH
+          Invoke-WebRequest "$env:WINC_RELEASE/Winc-0.3.798-windows-x64-portable.zip" -OutFile winc.zip
+          if ((Get-FileHash winc.zip).Hash -ne '1ca4efbbb4508044ae22f017fdebefec851cd6193cc0aab224d3d508ad676e90') { throw 'Winc checksum mismatch' }
+          Expand-Archive winc.zip -DestinationPath winc
+          "$env:RUNNER_TEMP\winc\bin" >> $env:GITHUB_PATH
+
+      - name: Install SVN and Winc on macOS
+        if: runner.os == 'macOS'
+        working-directory: ${{ runner.temp }}
+        run: |
+          brew install subversion
+          curl -fsSL --retry 3 "$WINC_RELEASE/Winc-0.3.798-macos-arm64.dmg" -o winc.dmg
+          echo 'be583a1e6e9d446d0fcfea91668197f43f55e24690306c452a1a3bf0ddfe6e09  winc.dmg' | shasum -a 256 -c -
+          hdiutil attach -readonly -nobrowse -mountpoint "$RUNNER_TEMP/winc" winc.dmg
+          echo "$RUNNER_TEMP/winc/Winc.app/Contents/MacOS" >> "$GITHUB_PATH"
+
+      - name: Validate and pack with Winc
+        run: |
+          winc --version
+          winc plugin check .
+          winc plugin pack plugins/winc-svn-plugin -o plugin.zip
+          python -m zipfile -t plugin.zip
+
+      - name: Run local repository tests
+        run: |
+          svn --version --quiet
+          svnadmin --version --quiet
+          python -B -m unittest discover -s tests -v
