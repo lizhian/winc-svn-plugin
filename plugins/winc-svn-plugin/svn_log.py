@@ -4,6 +4,7 @@ from contextlib import ExitStack
 from functools import partial
 import os
 from pathlib import Path
+from threading import Event
 import tkinter as tk
 from tkinter import ttk, messagebox
 
@@ -41,6 +42,7 @@ class LogWindow(Window):
         self.entries, self.shown = [], {}
         self.query, self.more = "", False
         self.worker = ThreadPoolExecutor(max_workers=1)
+        self.cancelled = Event()
         self.job = self.pending_search = self.poll_id = None
         self.closed = False
         s, p = self.px, self.p
@@ -247,6 +249,7 @@ class LogWindow(Window):
     def search(self):
         query = self.term.get().strip()
         if self.job:
+            self.cancelled.set()
             self.pending_search = query
         else:
             self.fetch(query)
@@ -263,7 +266,8 @@ class LogWindow(Window):
             if query and not self.term.get().strip():
                 self.pending_search = ""
             self.display()
-        self.run(partial(api.read_log, self.target, self.limit, query, before), loaded)
+        self.cancelled.clear()
+        self.run(partial(api.read_log, self.target, self.limit, query, before, cancelled=self.cancelled), loaded)
 
     def run(self, task, done):
         self.job = self.worker.submit(task), done
@@ -303,9 +307,7 @@ class LogWindow(Window):
         self.commits.delete(*self.commits.get_children())
         for entry in self.entries:
             number = "r" + str(entry.revision)
-            if local and not (needle in number or needle in entry.author.casefold()
-                              or needle in entry.message.casefold()
-                              or any(needle in p.path.casefold() for p in entry.paths)):
+            if local and not entry.matches(needle):
                 continue
             self.shown[number] = entry
             summary = entry.message.strip().partition("\n")[0] or text("log.noMessage")
@@ -399,6 +401,7 @@ class LogWindow(Window):
         if event.widget is not self.root:
             return
         self.closed = True
+        self.cancelled.set()
         if self.poll_id is not None:
             self.root.after_cancel(self.poll_id)
         self.worker.shutdown(wait=False, cancel_futures=True)

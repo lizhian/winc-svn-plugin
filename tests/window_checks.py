@@ -206,7 +206,7 @@ class WindowTests(WorkingCopyCase):
         self.assertEqual(self.ui.data.rows[0].group, api.STAGED)
 
     def test_log_window_search_pagination_and_diff(self):
-        self.svn("commit", "-m", "summary with <tag>\n\n详细说明")
+        api.commit("all", "summary with <tag>\n\n详细说明")
         self.ui.message.insert("1.0", "pending message")
         with patch.dict(os.environ, SVN_PANEL_LOG_LIMIT="1"):
             log = self.ui.history()

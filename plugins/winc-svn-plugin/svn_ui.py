@@ -147,9 +147,24 @@ class LogEntry(NamedTuple):
     message: str
     paths: tuple
 
+    def matches(self, needle):
+        return (needle in f"r{self.revision}" or needle in self.author.casefold()
+                or needle in self.message.casefold() or any(needle in p.path.casefold() for p in self.paths))
 
-def read_log(target, limit, query="", before=None, verbose=True):
+
+def read_log(target, limit, query="", before=None, verbose=True, cancelled=None):
     """Follow copy history from a stable peg and page by revision, not offset."""
+    # Some Windows clients convert argv through the ANSI code page. Keep
+    # unrepresentable queries out of argv and filter UTF-8 XML in bounded pages.
+    if os.name == "nt" and query.encode("mbcs", "replace").decode("mbcs") != query:
+        needle, matches = query.casefold(), []
+        while len(matches) <= limit and not (cancelled and cancelled.is_set()):
+            page, more = read_log(target, max(limit, 200), before=before)
+            matches.extend(row for row in page if row.matches(needle))
+            if not more:
+                break
+            before = page[-1].revision
+        return matches[:limit], len(matches) > limit
     exact = re.fullmatch(r"[rR]([1-9][0-9]*)", query)
     revs = exact[1] if exact else f"{before - 1 if before else 'HEAD'}:1"
     flags = ["--verbose"] if verbose else []

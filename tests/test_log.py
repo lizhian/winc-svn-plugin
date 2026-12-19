@@ -22,7 +22,7 @@ class LogTests(WorkingCopyCase):
 
     def test_paging_search_and_changed_paths(self):
         self.write(FILE, "changed lines\n")
-        self.svn("commit", "-m", "调整 <UI> & config\n\n第二行\n末行")
+        api.commit("all", "调整 <UI> & config\n\n第二行\n末行")
         self.write("other.txt", "only the other file\n")
         self.svn("commit", "-m", "other file")
         self.svn("mkdir", "-m", "unrelated", self.url + "/branches/elsewhere")
@@ -44,8 +44,9 @@ class LogTests(WorkingCopyCase):
         self.assertIn(b"+only the other file", api.log_diff(4))
 
     def test_history_follows_moves_and_deleted_file_diffs(self):
-        new = "new @name #100%.txt"
+        new = "new file@name #100%.txt"
         self.svn("move", "--", "other.txt", new)
+        self.assertTrue(Path(new).is_file())
         self.svn("commit", "-m", "move file")
         self.write(new, "changed after move\n")
         self.svn("commit", "-m", "update file")
@@ -66,5 +67,10 @@ class LogTests(WorkingCopyCase):
 
     def test_path_filter_and_no_network_for_local_validation(self):
         self.assertEqual(api.read_log(".", 10, "other.txt")[0][0].revision, 2)
+        name = "space @name.txt"
+        self.write(name, "test")
+        api.stage(name)
+        api.commit("staged", "单文件提交")
+        self.assertEqual(api.read_log(name, 1, "单文件")[0][0].revision, 3)
         self.assertIn("outside", self.invoke("history", filename="../elsewhere", language="en-US", ok=False))
         self.assertIn("regular file", self.invoke("history", filename=".svn/wc.db", language="en-US", ok=False))
