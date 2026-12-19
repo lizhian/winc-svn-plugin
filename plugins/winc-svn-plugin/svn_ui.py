@@ -21,8 +21,31 @@ class Change(NamedTuple):
     group: str
 
 
+def executable(program):
+    if os.name != "nt":
+        return program
+    # Windows puts the working directory ahead of PATH for bare process names.
+    # Winc's installer adds bin/winc.cmd to PATH, with winc.exe one level up.
+    for entry in os.get_exec_path():
+        folder = Path(entry.strip('"'))
+        if not folder.is_absolute():
+            continue
+        binary = folder / (program + ".exe")
+        if binary.is_file():
+            return str(binary)
+        if program == "winc" and (folder / "winc.cmd").is_file():
+            installed = folder.parent / "winc.exe"
+            if installed.is_file():
+                return str(installed)
+    raise FileNotFoundError(f"{program}.exe was not found on PATH.")
+
+
+def winc(*args):
+    subprocess.run([executable("winc"), *args], check=True)
+
+
 def svn(*args, data=None):
-    return subprocess.run(["svn", "--non-interactive", *args], input=data,
+    return subprocess.run([executable("svn"), "--non-interactive", *args], input=data,
                           stdout=subprocess.PIPE, check=True).stdout
 
 
@@ -225,7 +248,7 @@ def compare(name, revision):
             right = Path(directory, "deleted-" + path.name)
             right.touch()
             right.chmod(0o400)
-        subprocess.run(["winc", "--wait", "--diff", str(left), str(right)], check=True)
+        winc("--wait", "--diff", str(left), str(right))
 
 
 def merge_view(name):
@@ -239,7 +262,7 @@ def merge_view(name):
         if not path or not Path(path).is_file():
             raise ValueError("缺少冲突版本文件，请手动处理。")
         files.append(local_path(path))
-    subprocess.run(["winc", "--merge", *[str(Path(p).absolute()) for p in files + [name]]], check=True)
+    winc("--merge", *(str(Path(p).absolute()) for p in files + [name]))
 
 
 def resolve(name):
@@ -314,8 +337,7 @@ def main(action, *args):
     if action == "open":
         if not Path(name).is_file():
             raise ValueError("文件不存在或已删除。")
-        subprocess.run(["winc", str(Path(name).absolute())], check=True)
-        return
+        return winc(str(Path(name).absolute()))
     if action == "stage":
         return stage(name)
     if action == "unstage":

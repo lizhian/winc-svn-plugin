@@ -61,13 +61,10 @@ jobs:
           echo "$RUNNER_TEMP/winc/Winc.app/Contents/MacOS" >> "$GITHUB_PATH"
 
       - name: Validate and pack with Winc
-        run: |
-          winc --version
-          winc plugin check .
-          winc plugin pack plugins/winc-svn-plugin -o plugin.zip
-          python -m zipfile -t plugin.zip
+        run: python -B tests/check_package.py
 
       - name: Run local repository tests
+        if: ${{ !cancelled() }}
         run: |
           svn --version --quiet
           svnadmin --version --quiet
