@@ -5,22 +5,32 @@
 ## 安装
 
 1. 准备 Winc 0.3.798 或更高版本、Subversion 命令行客户端和 Python 3.9 或更高版本。并排差异和三栏合并还需要 `winc` 命令。
-2. 下载 [1.0.0 安装包](https://github.com/lizhian/winc-svn-plugin/releases/download/v1.0.0/winc-svn-plugin-1.0.0.zip)，在 Winc 的「设置 → 插件 → 添加插件 → 选择 ZIP 压缩包」中安装。也可以选择「从 Git 地址安装」，填入 `https://github.com/lizhian/winc-svn-plugin.git`。核对权限并启用 SVN。
+2. 在 Winc 的「设置 → 插件 → 浏览」中刷新列表，搜索 `lizhian.svn` 并安装。也可从 [GitHub Releases](https://github.com/lizhian/winc-svn-plugin/releases/latest) 下载插件 ZIP，或通过「从 Git 地址安装」填写 `https://github.com/lizhian/winc-svn-plugin.git`。核对权限并启用 SVN。
 3. 打开工作副本根目录。首次检出可在命令面板搜索「SVN：检出仓库」。私有仓库可先运行「SVN：连接仓库并验证身份」。
 
 按 `⌘0` 展开改动窗口，按空格选择文件并暂存。按 `⌘K` 选择范围、填写说明、预览并确认提交。Windows 和 Linux 分别用 `Alt+0` 和 `Ctrl+K`。**提交会直接写入 SVN 仓库。**
+
+在「设置 → 插件 → SVN → 脚本提示语言」可选择跟随系统、English 或简体中文。该设置控制脚本报错和改动列表中的分组标签。SVN 客户端保留自己的输出语言。
 
 [中文操作说明及全部快捷键](plugins/winc-svn-plugin/README.zh-CN.md) · [English](plugins/winc-svn-plugin/README.md) · [Winc 插件手册](https://winc.si/zh-cn/manual/plugins/) · [Git 操作参考](https://winc.si/zh-cn/manual/git/)
 
 ## 检查和打包
 
-开发时可在「添加插件 → 加载开发插件」中选择 [插件目录](plugins/winc-svn-plugin/)。在仓库根目录执行下列命令。集成测试使用 `svnadmin` 和 `svn` 创建临时本地仓库，按清单展开参数，无需远程账户或第三方 Python 包。
+开发时可在「添加插件 → 加载开发插件」中选择 [插件目录](plugins/winc-svn-plugin/)。集成测试使用 `svnadmin` 和 `svn` 创建临时本地仓库，无需远程账户或第三方 Python 包。
+
+在仓库根目录执行以下检查。Windows 使用 `python` 代替 `python3`，打包检查会从 `bin/winc.cmd` 定位到安装目录里的 `winc.exe`。
 
 ```sh
-winc plugin check .
+python3 -B tests/check_package.py
 python3 -B -m unittest discover -s tests -v
-mkdir -p dist
-winc plugin pack plugins/winc-svn-plugin -o dist/winc-svn-plugin-1.0.0.zip
+```
+
+[三平台测试](https://github.com/lizhian/winc-svn-plugin/actions/workflows/test.yml) 在 Windows Server 2025、Ubuntu 24.04 和 macOS 15 上用 Winc 0.3.798 检查清单、打包并逐文件核对内容。测试使用真实 SVN 工作副本。涉及打开编辑器的操作会记录并检查参数与文件内容，不操作图形界面。
+
+生成可分发的 ZIP 时运行以下命令。Windows 请直接调用安装目录中的 `winc.exe`。
+
+```sh
+winc plugin pack plugins/winc-svn-plugin -o winc-svn-plugin-1.0.1.zip
 ```
 
 [清单](plugins/winc-svn-plugin/plugin.json) 使用 Winc v1 声明式接口。简单命令直接执行 `svn`。[辅助脚本](plugins/winc-svn-plugin/svn_ui.py) 按需处理动态列表、提交范围、冲突版本、编辑器文本和临时文件。每次调用结束即退出。

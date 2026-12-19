@@ -14,6 +14,12 @@ Verify `svn --version --quiet`, `python3 --version` (Windows uses `python`) and 
 
 Enable Plugins and Terminal in Settings → Modules. In Settings → Plugins → Add Plugin, choose the ZIP or load the directory containing `plugin.json`. Enable SVN and review the permissions for `svn` and the Python command restricted to the bundled script. The script invokes SVN and Winc on demand. It installs nothing and starts no service.
 
+## Message language and Windows paths
+
+In Settings → Plugins → SVN, **Script message language** controls helper errors and the Staged and Changelist labels. Auto uses the first nonempty value of `LC_ALL`, `LC_MESSAGES` and `LANG`, then the system locale. Chinese locales use Simplified Chinese. Other locales use English. Choose English or 简体中文 to override detection. SVN keeps its own output language and error codes.
+
+On Windows the plugin locates `winc.exe` one directory above the installed `bin\winc.cmd` launcher. For a portable installation, add the folder containing `winc.exe` to PATH. Checkout supports Unicode destination folders. Some Windows SVN clients reject filenames outside the active code page with `E721113`. Use a client that supports the filename and check working copy status before retrying.
+
 ## Quick start
 
 Open the local working copy root containing `.svn`. The toolbar has Changes, Diff, Commit and Update. The tab bar opens Log, and the status bar opens repository information. Search for SVN in the command palette for all commands.
