@@ -12,11 +12,13 @@ Use Winc 0.3.798 or newer, the Subversion CLI (1.14 or newer recommended) and Py
 
 Verify `svn --version --quiet`, `python3 --version` (Windows uses `python`) and `winc --version` in Winc's terminal. Opening files from the picker and native two-way and three-way views require the Winc CLI.
 
+The independent window requires a graphical desktop and Tk 8.6 or later. Check with `python3 -m tkinter` (Windows uses `python -m tkinter`). On macOS, use the python.org installer or Homebrew's matching `python-tk` formula. On Debian or Ubuntu, install `python3-tk`. On Windows, enable Tcl/Tk in the Python installer. Without Tk, disable **Open staging window with shortcuts** in Settings → Plugins → SVN or use the original Changes and Commit dialogs from the project context menu.
+
 Enable Plugins and Terminal in Settings → Modules. In Settings → Plugins → Add Plugin, choose the ZIP or load the directory containing `plugin.json`. Enable SVN and review the permissions for `svn` and the Python command restricted to the bundled script. The script invokes SVN and Winc on demand. It installs nothing and starts no service.
 
 ## Message language and Windows paths
 
-In Settings → Plugins → SVN, **Script message language** controls helper errors and the Staged and Changelist labels. Auto uses the first nonempty value of `LC_ALL`, `LC_MESSAGES` and `LANG`, then the system locale. Chinese locales use Simplified Chinese. Other locales use English. Choose English or 简体中文 to override detection. SVN keeps its own output language and error codes.
+In Settings → Plugins → SVN, **Script message language** controls the window, helper errors and list labels. Auto uses the first nonempty value of `LC_ALL`, `LC_MESSAGES` and `LANG`, then the system locale. Chinese locales use Simplified Chinese. Other locales use English. Choose English or 简体中文 to override detection. SVN keeps its own output language and error codes. You can also choose a light or dark staging window theme. Reopen the window for these settings to take effect.
 
 On Windows the plugin locates `winc.exe` one directory above the installed `bin\winc.cmd` launcher. For a portable installation, add the folder containing `winc.exe` to PATH. Checkout supports Unicode destination folders. Some Windows SVN clients reject filenames outside the active code page with `E721113`. Use a client that supports the filename and check working copy status before retrying.
 
@@ -28,16 +30,28 @@ To start a new working copy, use **Check out repository** and enter the URL, par
 
 | Action | macOS | Windows / Linux |
 | --- | --- | --- |
-| Changes | ⌘0 | Alt+0 |
+| Focus the changes list | ⌘0 | Alt+0 |
 | Log | ⌘9 | Alt+9 |
-| Commit | ⌘K | Ctrl+K |
+| Focus the commit message | ⌘K | Ctrl+K |
 | Update | ⌘T | Ctrl+T |
-| Open the same commit dialog | ⇧⌘K | Ctrl+Shift+K |
+| Open the native commit dialog | ⇧⌘K | Ctrl+Shift+K |
 | Roll back change at caret | ⌥⌘Z | Ctrl+Alt+Z |
 
 Press Space on a focused picker, select with the arrow keys and confirm with Enter. Reopening a picker refreshes it. In mixed Git/SVN projects disable **Use Git shortcuts** in plugin settings or customize the bindings under Settings → Shortcuts.
 
-## Working with changes
+## Staging window
+
+The Changes and Commit shortcuts return to the same window for each working copy and preserve your draft. The header shows the repository-relative path and revision of the working copy root. Use the top buttons to view history, refresh, or collapse groups. The list refreshes on focus and periodically in the foreground. Use F5 or ⌘R / Ctrl+R to refresh manually.
+
+- Click a file to compare in Winc, double-click to open it. Use the arrows to navigate, Enter to compare, and ⌘O / Ctrl+O to open. Hover or right-click for more actions. Revert discards saved changes after confirmation.
+- Click a checkbox or press Space to toggle staging. Use ⌘ / Ctrl-click for multiple files, Shift-click for a range or ⌘A / Ctrl+A for visible files. A group checkbox stages or unstages its eligible files. Other changelists remain intact. Right-click a conflicted file to open the merge view.
+- Checking an untracked file adds it to SVN. Click an untracked folder and confirm to add just that directory, then choose individual files. Staging a missing file requires confirmation to schedule its deletion. **Unstaging preserves scheduled additions and deletions.**
+- Group headings show added and removed lines and item counts. Counts may be unavailable for binaries, files over 2 MiB and unreadable diffs. Collapsing a group preserves its staged files.
+- Enter a multiline message, preview the staged diff, then use ⌘Enter / Ctrl+Enter to review and confirm the paths. Only `winc-staged` files and required new parents are committed. A changed scope blocks submission. **Save in Winc first. This window commits the latest contents on disk directly to SVN.**
+
+Drafts stay in memory. Winc 0.3.798 limits background commands to one hour. Copy unfinished messages before leaving the window open for an extended time.
+
+## Native dialogs and other commands
 
 - Pick a changed file to open, compare, revert, stage or unstage it. Staging uses the local SVN changelist `winc-staged`. Staging an unversioned file adds it. For a missing file, Revert restores it and Stage schedules deletion. Stage All skips missing files, unversioned files and other changelists. Unstaging keeps local edits and scheduled additions or deletions.
 - Commit defaults to staged files only. You can choose a single change, an existing changelist or all versioned changes including other changelists. New parent directories are included as needed. Empty selections and unresolved conflicts in the chosen scope block the commit.
@@ -47,4 +61,4 @@ Press Space on a focused picker, select with the arrow keys and confirm with Ent
 - Update saves documents and postpones conflicts. Use Winc's inline conflict controls or three-way merge, save the result and explicitly mark the conflict resolved. Resolve property and tree conflicts with interactive `svn resolve`.
 - Use repository-relative branch paths such as `^/branches/release`. Creating a branch copies the current repository URL at HEAD and commits immediately, excluding local edits. Switching updates the working copy. Preview merges first, then review and commit the result separately. Run cleanup only when no other SVN client is writing to the working copy.
 
-Winc's [declarative plugin API](https://winc.si/zh-cn/manual/plugins/) provides dialogs, tools and menus. The plugin uses these for changes and revisions, and a new document for annotations. Native Git-specific sidebars and commit graphs are outside the v1 API.
+Winc's [declarative plugin API](https://winc.si/zh-cn/manual/plugins/) provides dialogs, tools and menus. The standalone Tk window complements the native dialogs. See [Winc #2230](https://github.com/DEEIX-AI/Winc/issues/2230) for the proposal to reuse Winc's built-in commit sidebar.

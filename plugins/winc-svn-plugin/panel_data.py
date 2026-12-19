@@ -38,19 +38,6 @@ class Snapshot:
         return groups
 
 
-def batches(names):
-    # Leave room for quoting and the executable path on Windows.
-    batch, size = [], 0
-    for name in names:
-        if batch and size + len(name) > 10000:
-            yield batch
-            batch, size = [], 0
-        batch.append(name)
-        size += len(name) + 5
-    if batch:
-        yield batch
-
-
 def patch_counts(patch):
     """Read only hunk bodies. Lines in a hunk can themselves start with +++ or ---."""
     counts = {}
@@ -111,7 +98,7 @@ def scan(cache):
                 counts[name] = (len(data.splitlines()), 0)
         else:
             changed.append(name)
-    for batch in batches(changed):
+    for batch in api.batches(changed):
         try:
             # Unlike status, diff takes literal paths without an empty peg suffix.
             patch = api.svn("diff", "--internal-diff", "--ignore-properties", "--depth",
@@ -142,7 +129,7 @@ def set_checked(selected, checked):
         raise ValueError(text("panel.stale"))
     names = [api.local_path(r.path) for r in selected]
     if not checked:
-        for batch in batches(names):
+        for batch in api.batches(names):
             api.svn("changelist", "--remove", "--changelist", STAGED, "--depth", "empty",
                     "--", *map(api.peg, batch))
         return
@@ -153,14 +140,14 @@ def set_checked(selected, checked):
             raise ValueError(text("script.modifiedFile"))
         if row.code in "!D":
             api.require_versioned_file(row.path)
-    for batch in batches([r.path for r in selected if r.code == "?"]):
+    for batch in api.batches([r.path for r in selected if r.code == "?"]):
         api.svn("add", "--depth", "empty", "--", *map(api.peg, batch))
     for row in selected:
         if row.code == "!":
             if os.path.lexists(row.path):
                 raise ValueError(text("panel.stale"))
             api.svn("delete", "--keep-local", "--", api.peg(row.path))
-    for batch in batches(names):
+    for batch in api.batches(names):
         api.svn("changelist", STAGED, "--depth", "empty", "--", *map(api.peg, batch))
 
 

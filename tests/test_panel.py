@@ -101,6 +101,22 @@ class PanelTests(WorkingCopyCase):
         panel.set_checked([r for r in checked.rows if r.group == api.STAGED], False)
         self.assertTrue(all(not r.group for r in api.changes()))
 
+    def test_long_selection_commits_one_revision(self):
+        for i in range(245):
+            self.write(f"item {i:03d} @" + "ab" * 66 + ".txt", f"chosen {i:03d}\n")
+        self.write(FILE, "not selected")
+        data = panel.scan({})
+        panel.set_checked([r for r in data.rows if r.code == "?"], True)
+        approved = panel.staged_scope(list(api.changes()))
+        self.assertGreater(sum(len(name) for name, _ in approved), 32767)
+        preview = api.main("preview", "staged")
+        self.assertEqual(preview.count(b"+chosen "), 245)
+        self.assertNotIn(b"not selected", preview)
+        panel.commit_checked(approved, "one transaction")
+        self.assertEqual(self.svn("info", "--show-item", "revision", "-r", "HEAD", "."), "3\n")
+        self.assertEqual(self.svn("list", "-r", "HEAD").count("item "), 245)
+        self.assertEqual([r.path for r in api.changes()], [FILE])
+
     def test_non_file_and_foreign_changelist_safety(self):
         Path("sub").mkdir()
         self.write("sub/keep", "private\n")

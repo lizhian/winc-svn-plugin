@@ -4,11 +4,17 @@
 
 ## 安装
 
-1. 准备 Winc 0.3.798 或更高版本、Subversion 命令行客户端和 Python 3.9 或更高版本。并排差异和三栏合并还需要 `winc` 命令。
+1. 准备 Winc 0.3.798 或更高版本、Subversion 命令行客户端和 Python 3.9 或更高版本。独立暂存窗口需要 Tk 8.6 及以上，并排差异和三栏合并还需要 `winc` 命令。
 2. 在 Winc 的「设置 → 插件 → 浏览」中刷新列表，搜索 `lizhian.svn` 并安装。也可从 [GitHub Releases](https://github.com/lizhian/winc-svn-plugin/releases/latest) 下载插件 ZIP，或通过「从 Git 地址安装」填写 `https://github.com/lizhian/winc-svn-plugin.git`。核对权限并启用 SVN。
 3. 打开工作副本根目录。首次检出可在命令面板搜索「SVN：检出仓库」。私有仓库可先运行「SVN：连接仓库并验证身份」。
 
-按 `⌘0` 展开改动窗口，按空格选择文件并暂存。按 `⌘K` 选择范围、填写说明、预览并确认提交。Windows 和 Linux 分别用 `Alt+0` 和 `Ctrl+K`。**提交会直接写入 SVN 仓库。**
+### 独立暂存窗口（1.1.0）
+
+运行 `python3 -m tkinter`（Windows 用 `python -m tkinter`）可检查 Tk。未安装 Tk 时，可在「设置 → 插件 → SVN」关闭「快捷键打开独立暂存窗口」，继续使用 Winc 对话框。
+
+1. 按 `⌘0`（Windows、Linux 用 `Alt+0`）或点工具栏「暂存管理」。单击文件查看差异，双击打开文件。点击复选框或按空格暂存，点击分组复选框批量操作。
+2. 按 `⌘K`（`Ctrl+K`）聚焦同一窗口中的提交说明。可预览已暂存差异，按 `⌘Enter`（`Ctrl+Enter`）核对具体路径后确认。**提交会将文件当前已保存的内容直接写入 SVN 仓库。** 请先保存编辑。
+3. 要改为提交单个文件、其他 SVN 变更列表或全部改动，按 `⇧⌘K`（`Ctrl+Shift+K`）打开原生提交对话框。
 
 在「设置 → 插件 → SVN → 脚本提示语言」可选择跟随系统、English 或简体中文。该设置控制脚本报错和改动列表中的分组标签。SVN 客户端保留自己的输出语言。
 
@@ -25,12 +31,12 @@ python3 -B tests/check_package.py
 python3 -B -m unittest discover -s tests -v
 ```
 
-[三平台测试](https://github.com/lizhian/winc-svn-plugin/actions/workflows/test.yml) 在 Windows Server 2025、Ubuntu 24.04 和 macOS 15 上用 Winc 0.3.798 检查清单、打包并逐文件核对内容。测试使用真实 SVN 工作副本。涉及打开编辑器的操作会记录并检查参数与文件内容，不操作图形界面。
+[三平台测试](https://github.com/lizhian/winc-svn-plugin/actions/workflows/test.yml) 在 Windows Server 2025、Ubuntu 24.04 和 macOS 15 上用 Winc 0.3.798 检查清单、打包并逐文件核对内容。运行 `python3 -B tests/window_checks.py -v` 可在真实 Tk 窗口和临时 SVN 仓库中测试鼠标、键盘、暂存、提交及窗口复用。无显示器的 Linux 可用 `xvfb-run -a`。调用 Winc 编辑器的测试核对参数和文件内容。
 
 生成可分发的 ZIP 时运行以下命令。Windows 请直接调用安装目录中的 `winc.exe`。
 
 ```sh
-winc plugin pack plugins/winc-svn-plugin -o winc-svn-plugin-1.0.1.zip
+winc plugin pack plugins/winc-svn-plugin -o winc-svn-plugin-1.1.0.zip
 ```
 
-[清单](plugins/winc-svn-plugin/plugin.json) 使用 Winc v1 声明式接口。简单命令直接执行 `svn`。[辅助脚本](plugins/winc-svn-plugin/svn_ui.py) 按需处理动态列表、提交范围、冲突版本、编辑器文本和临时文件。每次调用结束即退出。
+[清单](plugins/winc-svn-plugin/plugin.json) 使用 Winc v1 声明式接口。[暂存窗口](plugins/winc-svn-plugin/svn_panel.py) 和原生对话框共用 [SVN 操作](plugins/winc-svn-plugin/svn_ui.py) 及 `winc-staged` 变更列表。Winc 暂未开放内置 Git 侧栏，相关建议见 [Winc #2230](https://github.com/DEEIX-AI/Winc/issues/2230)。

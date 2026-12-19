@@ -171,5 +171,6 @@
   "panel.noTk": "The staging window requires Python with Tk 8.6 or later and a graphical desktop. Turn off “Open staging window with shortcuts” in Settings → Plugins → SVN to use Winc dialogs.",
   "panel.incomplete": "The staging window files are incomplete. Reinstall the SVN plugin.",
   "panel.folder": "Add folder without contents…",
-  "panel.folderConfirm": "Add just this directory to SVN to list its contents? No child files will be added or staged. Committing a child file later will include its required new parent directories."
+  "panel.folderConfirm": "Add just this directory to SVN to list its contents? No child files will be added or staged. Committing a child file later will include its required new parent directories.",
+  "script.targetLines": "A path in the large selection contains a newline. Handle that file separately."
 }

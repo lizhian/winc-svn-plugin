@@ -224,6 +224,19 @@ def commit_targets(scope, rows=None):
     return sorted(set(paths) | parents)
 
 
+def batches(names):
+    # Leave room for quoting and the executable path on Windows.
+    batch, size = [], 0
+    for name in names:
+        if batch and size + len(name) > 10000:
+            yield batch
+            batch, size = [], 0
+        batch.append(name)
+        size += len(name) + 5
+    if batch:
+        yield batch
+
+
 def commit(scope, message):
     return commit_files(commit_targets(scope), message)
 
@@ -231,9 +244,28 @@ def commit(scope, message):
 def commit_files(names, message):
     if not message.strip():
         raise ValueError(text("message.empty"))
+    if not names:
+        raise ValueError(text("script.nothingToCommit"))
     targets = [peg(name) for name in names]
-    return svn("commit", "--depth", "empty", "--encoding", "UTF-8", "--file", "-",
-               "--", *targets, data=message.encode("utf-8"))
+    args = ("commit", "--depth", "empty", "--encoding", "UTF-8", "--file", "-")
+    if sum(len(p) + 3 for p in targets) <= 10000:
+        return svn(*args, "--", *targets, data=message.encode("utf-8"))
+    # Keep large selections in a single SVN transaction. SVN splits --targets
+    # on CR/LF, reads it in the native encoding and strips outer whitespace.
+    if any("\n" in p or "\r" in p for p in targets):
+        raise ValueError(text("script.targetLines"))
+    lines = "\n".join(targets)
+    encoding = "mbcs" if os.name == "nt" else "utf-8"
+    try:
+        encoded = lines.encode(encoding)
+        if encoded.decode(encoding) != lines:
+            raise ValueError(text("script.windowsEncoding"))
+    except UnicodeError:
+        raise ValueError(text("script.windowsEncoding")) from None
+    with tempfile.TemporaryDirectory(prefix="winc-svn-") as directory:
+        path = Path(directory, "targets")
+        path.write_bytes(encoded)
+        return svn(*args, "--targets", str(path), data=message.encode("utf-8"))
 
 
 def rollback_hunk(name, line, document):
@@ -378,7 +410,8 @@ def main(action, *args):
         return commit(*args)
     if action == "preview":
         names = commit_targets(*args)
-        return svn("diff", "--internal-diff", "--depth", "empty", "--", *("./" + n for n in names))
+        return b"".join(svn("diff", "--internal-diff", "--depth", "empty",
+                            "--", *("./" + n for n in batch)) for batch in batches(names))
     if action == "stage-all":
         return stage()
     if action.startswith("selected-"):
