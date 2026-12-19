@@ -20,7 +20,7 @@ from panel_list import DARK, LIGHT, MAC, MOD, FileList, Tool, fit, rounded
 
 
 @contextmanager
-def window_session(focus):
+def window_session(focus, scope=""):
     """Lock byte 0 while the window lives. Byte 1 only requests a focus change."""
     user = str(os.getuid()) if os.name != "nt" else "local"
     folder = Path(tempfile.gettempdir(), "winc-svn-panel-" + user)
@@ -29,7 +29,8 @@ def window_session(focus):
     if not stat.S_ISDIR(info.st_mode) or (os.name != "nt" and (
             info.st_uid != os.getuid() or info.st_mode & 0o077)):
         raise PermissionError(str(folder))
-    key = hashlib.sha256(os.fsencode(os.path.normcase(os.getcwd()))).hexdigest()
+    identity = os.path.normcase(os.getcwd()) + scope
+    key = hashlib.sha256(os.fsencode(identity)).hexdigest()
     path = folder / key
     flags = os.O_RDWR | os.O_CREAT | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_BINARY", 0)
     with os.fdopen(os.open(path, flags, 0o600), "r+b", buffering=0) as signal:
@@ -44,7 +45,7 @@ def window_session(focus):
             if exc.errno not in (errno.EACCES, errno.EAGAIN):
                 raise
             signal.seek(1)
-            signal.write(b"K" if focus == "commit" else b"0")
+            signal.write(b"K" if focus in ("commit", "search") else b"0")
             yield None
             return
         signal.seek(1)
@@ -65,13 +66,12 @@ def error_message(error):
     return str(error)
 
 
-class Panel:
-    def __init__(self, root, focus="files", signal=None):
+class Window:
+    def __init__(self, root):
         self.root = root
         self.p = p = LIGHT if os.getenv("SVN_PANEL_THEME") == "light" else DARK
         self.scale = max(1, root.winfo_fpixels("1i") / 96)
         s = self.px
-        root.title("SVN · " + Path.cwd().name)
         if MAC:
             try:
                 root.update_idletasks()
@@ -84,6 +84,63 @@ class Panel:
         self.small = font.Font(family=family, size=-s(14))
         self.icon = font.Font(family=family, size=-s(19))
         root.configure(bg=p["bg"])
+
+    def request(self):
+        if not self.signal or time.monotonic() < self.next_focus:
+            return
+        self.next_focus = time.monotonic() + .2
+        self.signal.seek(1)
+        request = self.signal.read(1)
+        if request in (b"K", b"0"):
+            self.signal.seek(1)
+            self.signal.write(b" ")
+            return request
+
+    def px(self, n):
+        return round(n * self.scale)
+
+    def shortcut(self, callback):
+        callback()
+        return "break"
+
+    def viewer(self, title, data, approve=None):
+        s, p = self.px, self.p
+        dialog = tk.Toplevel(self.root, bg=p["bg"])
+        dialog.title(title)
+        dialog.geometry(f"{s(600)}x{s(430)}")
+        dialog.transient(self.root)
+        footer = tk.Frame(dialog, bg=p["bg"])
+        footer.pack(side="bottom", fill="x", padx=s(12), pady=s(10))
+        scroll = tk.Scrollbar(dialog)
+        scroll.pack(side="right", fill="y")
+        body = tk.Text(dialog, bg=p["bg"], fg=p["fg"], font=self.small if approve else "TkFixedFont",
+                       bd=0, highlightthickness=0, padx=s(12), pady=s(10), wrap="char",
+                       yscrollcommand=scroll.set)
+        body.pack(fill="both", expand=True)
+        scroll.configure(command=body.yview)
+        body.tag_configure("add", foreground=p["plus"])
+        body.tag_configure("delete", foreground=p["minus"])
+        for line in data.decode("utf-8", errors="replace").splitlines(keepends=True):
+            tag = "add" if line.startswith("+") else "delete" if line.startswith("-") else ""
+            body.insert("end", line, tag)
+        body.configure(state="disabled")
+        dialog.bind("<Escape>", lambda e: dialog.destroy())
+        if approve:
+            self.modal = True
+            dialog.grab_set()
+            dialog.bind("<Destroy>", lambda e: setattr(self, "modal", False) if e.widget == dialog else None)
+            Tool(footer, self, text("action.commit"), lambda: (dialog.destroy(), approve()),
+                 primary=True).pack(side="right")
+        cancel = Tool(footer, self, text("panel.cancel") if approve else text("panel.close"), dialog.destroy)
+        cancel.pack(side="right", padx=s(6))
+        cancel.focus_set()
+
+
+class Panel(Window):
+    def __init__(self, root, focus="files", signal=None):
+        super().__init__(root)
+        p, s = self.p, self.px
+        root.title("SVN · " + Path.cwd().name)
         root.minsize(s(385), s(350))
         root.geometry(f"{s(570)}x{min(s(775), root.winfo_screenheight()-s(110))}")
         root.protocol("WM_DELETE_WINDOW", self.close)
@@ -145,6 +202,7 @@ class Panel:
         self.status = tk.Label(buttons, bg=p["field"], fg=p["muted"], font=self.small, anchor="e")
         self.status.pack(side="right", fill="x", expand=True, padx=s(5))
 
+        root.bind("<Command-9>" if MAC else "<Alt-9>", lambda e: self.shortcut(self.history))
         for key, callback in [(f"{MOD}-k", self.message.focus_set), ("F5", self.refresh),
                               (f"{MOD}-r", self.refresh), (f"{MOD}-w", self.close),
                               ("Command-0" if MAC else "Alt-0", self.files.focus_set)]:
@@ -165,9 +223,6 @@ class Panel:
         self.root.deiconify()
         self.root.lift()
         (self.message if focus == "commit" else self.files).focus_force()
-
-    def px(self, n):
-        return round(n * self.scale)
 
     def paint_project(self, event):
         c, p, s = self.project, self.p, self.px
@@ -190,10 +245,6 @@ class Panel:
         c.create_text(s(40), s(16), anchor="w", text=fit(self.body, self.data.location, w-s(107), True),
                       font=self.body, fill=p["fg"])
         c.create_text(w-s(8), s(16), anchor="e", text="SVN", font=self.small, fill=p["muted"])
-
-    def shortcut(self, callback):
-        callback()
-        return "break"
 
     def focus_next(self, event):
         event.widget.tk_focusNext().focus_set()
@@ -234,15 +285,10 @@ class Panel:
         if self.closed:
             return
         self.poll_id = None
-        if self.signal and not self.modal and time.monotonic() >= self.next_focus:
-            self.next_focus = time.monotonic() + .2
-            self.signal.seek(1)
-            request = self.signal.read(1)
-            if request in (b"K", b"0"):
-                self.signal.seek(1)
-                self.signal.write(b" ")
-                self.show("commit" if request == b"K" else "files")
-                self.refresh(True)
+        request = None if self.modal else self.request()
+        if request:
+            self.show("commit" if request == b"K" else "files")
+            self.refresh(True)
         if self.result and self.result[0].done():
             future, done = self.result
             self.result = None
@@ -416,6 +462,8 @@ class Panel:
                 menu.add_command(label=text("action.diff-selected"), command=lambda: self.compare(item))
                 if item.code not in "D!":
                     menu.add_command(label=text("action.open-selected"), command=lambda: self.open_file(item))
+                if item.code not in "?A":
+                    menu.add_command(label=text("cmd.history"), command=lambda: self.history(item.path))
                 if item.code == "C":
                     menu.add_command(label=text("cmd.merge"), command=lambda: self.edit(item, "merge"))
                 if item.code not in "?~ ":
@@ -456,49 +504,18 @@ class Panel:
     def changed(self, value):
         self.refresh()
 
-    def history(self):
-        if not self.defer(self.history):
-            limit = os.getenv("SVN_PANEL_LOG_LIMIT", "50")
-            self.start(lambda: api.svn("log", "--limit", limit, "--", "."),
-                       lambda data: self.viewer(text("button.log"), data), text("panel.loading"))
+    def history(self, target="."):
+        from svn_log import open_log
+        return open_log(self.root, target)
 
     def preview(self):
         if not self.defer(self.preview) and self.preview_button.enabled:
             self.start(lambda: api.main("preview", "staged"),
-                       lambda data: self.viewer(text("action.preview"), data), text("panel.loading"))
+                       self.preview_loaded, text("panel.loading"))
 
-    def viewer(self, title, data, approve=None):
+    def preview_loaded(self, data):
         self.status.configure(text="")
-        s, p = self.px, self.p
-        dialog = tk.Toplevel(self.root, bg=p["bg"])
-        dialog.title(title)
-        dialog.geometry(f"{s(600)}x{s(430)}")
-        dialog.transient(self.root)
-        footer = tk.Frame(dialog, bg=p["bg"])
-        footer.pack(side="bottom", fill="x", padx=s(12), pady=s(10))
-        scroll = tk.Scrollbar(dialog)
-        scroll.pack(side="right", fill="y")
-        body = tk.Text(dialog, bg=p["bg"], fg=p["fg"], font=self.small if approve else "TkFixedFont",
-                       bd=0, highlightthickness=0, padx=s(12), pady=s(10), wrap="char",
-                       yscrollcommand=scroll.set)
-        body.pack(fill="both", expand=True)
-        scroll.configure(command=body.yview)
-        body.tag_configure("add", foreground=p["plus"])
-        body.tag_configure("delete", foreground=p["minus"])
-        for line in data.decode("utf-8", errors="replace").splitlines(keepends=True):
-            tag = "add" if line.startswith("+") else "delete" if line.startswith("-") else ""
-            body.insert("end", line, tag)
-        body.configure(state="disabled")
-        dialog.bind("<Escape>", lambda e: dialog.destroy())
-        if approve:
-            self.modal = True
-            dialog.grab_set()
-            dialog.bind("<Destroy>", lambda e: setattr(self, "modal", False) if e.widget == dialog else None)
-            Tool(footer, self, text("action.commit"), lambda: (dialog.destroy(), approve()),
-                 primary=True).pack(side="right")
-        cancel = Tool(footer, self, text("panel.cancel") if approve else text("panel.close"), dialog.destroy)
-        cancel.pack(side="right", padx=s(6))
-        cancel.focus_set()
+        self.viewer(text("action.preview"), data)
 
     def confirm_commit(self):
         if self.defer(self.confirm_commit) or not self.commit_button.enabled:
@@ -544,10 +561,13 @@ class Panel:
         self.root.destroy()
 
 
-def launch(focus="files"):
+def launch(focus="files", target="."):
     # Apple's obsolete Tk 8.5 can abort the interpreter inside Tk_Init.
     if tk.TkVersion < 8.6:
         raise ValueError(text("panel.noTk"))
+    if focus in ("log", "history", "search"):
+        from svn_log import open_log
+        return open_log(None, target, focus)
     with window_session(focus) as signal:
         if signal is None:
             return

@@ -83,9 +83,9 @@ class ManifestTests(unittest.TestCase):
                 keys = {b["key"]: b["command"] for b in active}
                 self.assertEqual(len(keys), len(active))
                 self.assertEqual(keys[alt + "+0"], "open-panel" if panel else prefix + "changes")
+                self.assertEqual(keys[alt + "+9"], "log" if panel else prefix + "log")
                 self.assertEqual(keys[k + "+k"], "focus-commit" if panel else prefix + "commit")
                 self.assertTrue(all(b["when"]["settings"]["gitKeys"] for b in active))
-            self.assertEqual(keys[alt + "+9"], prefix + "log")
             self.assertEqual(keys[k + "+shift+k"], prefix + "commit")
             self.assertEqual(keys[k + "+t"], "update")
             self.assertEqual(keys[k + "+alt+z"], "rollback")
@@ -105,8 +105,10 @@ class ManifestTests(unittest.TestCase):
             self.assertTrue(COMMANDS[command]["confirm"])
         self.assertEqual(COMMANDS["rollback"]["output"], "replaceDocument")
         self.assertFalse(INPUTS["message"]["remember"])
-        for cmd in ("open-panel", "focus-commit"):
+        for cmd in ("open-panel", "focus-commit", "log", "log-search", "history"):
             self.assertFalse(COMMANDS[cmd]["when"]["remote"])
+            self.assertEqual(COMMANDS[cmd]["in"], "background")
+            self.assertEqual(COMMANDS[cmd]["output"], {"to": "notify", "title": False})
             self.assertEqual(COMMANDS[cmd]["args"][:4], ["-I", "-B", "-X", "utf8"])
             modules = [Path(p).name for p in COMMANDS[cmd]["args"] if p.endswith(".py")]
             self.assertCountEqual(modules, [p.name for p in PLUGIN.glob("*.py")])
@@ -328,8 +330,8 @@ class WorkingCopyTests(WorkingCopyCase):
         self.write(FILE, "一\nnew\n")
         self.assertIn("+new", self.invoke("diff-file"))
         self.assertIn("+new", self.invoke("diff-all"))
-        self.assertIn("initial", self.invoke("history"))
-        self.assertIn("initial", self.invoke("log-search", search="init"))
+        self.assertIn("initial", self.invoke("history-text"))
+        self.assertIn("initial", self.invoke("log-search-text", search="init"))
         annotated = self.invoke("blame")
         self.assertRegex(annotated, r"(?m)^\s*2\s+.+一$")
         self.assertRegex(annotated, r"(?m)^\s*-\s+.+new$")

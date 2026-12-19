@@ -1,5 +1,6 @@
 """SVN operations shared by Winc commands and the staging window."""
 import difflib
+from datetime import datetime
 import json
 import locale
 import os
@@ -132,14 +133,58 @@ def choices(mode):
         option("./" + name, f"{code}  {Path(name).name or name}" + (f"  ·  {label}" if label else ""))
 
 
-def revisions(limit):
-    tree = ET.fromstring(svn("log", "--xml", "-r", "HEAD:1", "--limit", limit, "--", "."))
+class LogPath(NamedTuple):
+    action: str
+    path: str
+    source: str
+    source_revision: str
+
+
+class LogEntry(NamedTuple):
+    revision: int
+    author: str
+    date: str
+    message: str
+    paths: tuple
+
+
+def read_log(target, limit, query="", before=None, verbose=True):
+    """Follow copy history from a stable peg and page by revision, not offset."""
+    exact = re.fullmatch(r"[rR]([1-9][0-9]*)", query)
+    revs = exact[1] if exact else f"{before - 1 if before else 'HEAD'}:1"
+    flags = ["--verbose"] if verbose else []
+    if query and not exact:
+        flags += ["--search", "*" + query + "*"]
+    path = "." if target == "." else peg(target)
+    tree = ET.fromstring(svn("log", "--xml", *flags, "-r", revs, "--limit", str(limit + 1),
+                             "--", path))
+    entries = []
     for entry in tree.findall("logentry"):
-        number = entry.get("revision")
-        date = entry.findtext("date", "")[:10]
-        author = entry.findtext("author", "")
-        title = entry.findtext("msg", "").partition("\n")[0]
-        option(number, f"r{number}  ·  {date}  ·  {author}  ·  {title[:100]}")
+        date = entry.findtext("date")
+        local = datetime.fromisoformat(date.replace("Z", "+00:00")).astimezone() if date else None
+        paths = tuple(LogPath(p.get("action", ""), p.text, p.get("copyfrom-path", ""),
+                              p.get("copyfrom-rev", "")) for p in entry.findall("paths/path") if p.text)
+        entries.append(LogEntry(int(entry.get("revision")), entry.findtext("author", ""),
+                                local.strftime("%Y-%m-%d %H:%M:%S") if local else "",
+                                entry.findtext("msg", ""), paths))
+    return entries[:limit], len(entries) > limit
+
+
+def revisions(limit):
+    entries, _ = read_log(".", int(limit), verbose=False)
+    for entry in entries:
+        title = entry.message.partition("\n")[0]
+        option(str(entry.revision), f"r{entry.revision}  ·  {entry.date[:10]}  ·  {entry.author}  ·  {title[:100]}")
+
+
+def log_diff(revision, change=None):
+    target = "."
+    if change:
+        if not change.path.startswith("/") or ".." in change.path.split("/"):
+            raise ValueError(text("script.invalidLogPath"))
+        peg_revision = revision - 1 if change.action == "D" else revision
+        target = "^" + quote(change.path) + "@" + str(peg_revision)
+    return svn("diff", "--internal-diff", "--change", str(revision), "--", target)
 
 
 def show_revision(revision, diff):
@@ -401,6 +446,7 @@ def main(action, *args):
         # Winc packs only files referenced by manifest arguments. Check the
         # bundled modules before adding the trusted plugin folder under -I.
         focus, *modules = args
+        target = local_path(modules.pop(0)) if focus == "history" else "."
         folder = Path(__file__).resolve().parent
         if any(not Path(p).is_file() or Path(p).resolve().parent != folder for p in modules):
             raise ValueError(text("panel.incomplete"))
@@ -408,12 +454,12 @@ def main(action, *args):
         try:
             from svn_panel import launch
         except ImportError as error:
-            if error.name in ("svn_panel", "panel_list", "panel_data"):
+            if error.name in ("svn_panel", "panel_list", "panel_data", "svn_log"):
                 raise ValueError(text("panel.incomplete")) from None
             if error.name not in ("tkinter", "_tkinter"):
                 raise
             raise ValueError(text("panel.noTk")) from None
-        return launch(focus)
+        return launch(focus, target)
     if action in ("changes", "scopes"):
         return choices(action)
     if action == "revisions":

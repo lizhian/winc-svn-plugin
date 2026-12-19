@@ -5,7 +5,7 @@
   "id": "lizhian.svn",
   "name": "SVN",
   "description": "%plugin.description%",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "winc": ">=0.3.798",
   "license": "MIT",
   "permissions": [
@@ -180,7 +180,8 @@
         },
         "args": [
           "-I", "-B", "-X", "utf8", "${plugin:dir}/svn_ui.py", "panel", "files",
-          "${plugin:dir}/svn_panel.py", "${plugin:dir}/panel_list.py", "${plugin:dir}/panel_data.py"
+          "${plugin:dir}/svn_panel.py", "${plugin:dir}/panel_list.py", "${plugin:dir}/panel_data.py",
+          "${plugin:dir}/svn_log.py"
         ],
         "shell": false,
         "cwd": "${project:root}",
@@ -200,7 +201,8 @@
         },
         "args": [
           "-I", "-B", "-X", "utf8", "${plugin:dir}/svn_ui.py", "panel", "commit",
-          "${plugin:dir}/svn_panel.py", "${plugin:dir}/panel_list.py", "${plugin:dir}/panel_data.py"
+          "${plugin:dir}/svn_panel.py", "${plugin:dir}/panel_list.py", "${plugin:dir}/panel_data.py",
+          "${plugin:dir}/svn_log.py"
         ],
         "shell": false,
         "cwd": "${project:root}",
@@ -583,6 +585,27 @@
       {
         "id": "log",
         "title": "%cmd.log%",
+        "command": {"default": "python3", "windows": "python"},
+        "env": {
+          "SVN_PLUGIN_LANGUAGE": "${setting:messageLanguage}",
+          "SVN_PANEL_THEME": "${setting:panelTheme}",
+          "SVN_PANEL_LOG_LIMIT": "${setting:logLimit}"
+        },
+        "args": [
+          "-I", "-B", "-X", "utf8", "${plugin:dir}/svn_ui.py", "panel", "log",
+          "${plugin:dir}/svn_panel.py", "${plugin:dir}/panel_list.py", "${plugin:dir}/panel_data.py",
+          "${plugin:dir}/svn_log.py"
+        ],
+        "shell": false,
+        "cwd": "${project:root}",
+        "save": "none",
+        "in": "background",
+        "output": {"to": "notify", "title": false},
+        "when": {"projectFiles": [".svn"], "remote": false}
+      },
+      {
+        "id": "log-text",
+        "title": "%cmd.log-text%",
         "command": "svn",
         "args": ["log", "--verbose", "--limit", "${setting:logLimit}", "-r", "HEAD:1", "--", "."],
         "shell": false,
@@ -595,6 +618,27 @@
       {
         "id": "log-search",
         "title": "%cmd.log-search%",
+        "command": {"default": "python3", "windows": "python"},
+        "env": {
+          "SVN_PLUGIN_LANGUAGE": "${setting:messageLanguage}",
+          "SVN_PANEL_THEME": "${setting:panelTheme}",
+          "SVN_PANEL_LOG_LIMIT": "${setting:logLimit}"
+        },
+        "args": [
+          "-I", "-B", "-X", "utf8", "${plugin:dir}/svn_ui.py", "panel", "search",
+          "${plugin:dir}/svn_panel.py", "${plugin:dir}/panel_list.py", "${plugin:dir}/panel_data.py",
+          "${plugin:dir}/svn_log.py"
+        ],
+        "shell": false,
+        "cwd": "${project:root}",
+        "save": "none",
+        "in": "background",
+        "output": {"to": "notify", "title": false},
+        "when": {"projectFiles": [".svn"], "remote": false}
+      },
+      {
+        "id": "log-search-text",
+        "title": "%cmd.log-search-text%",
         "command": "svn",
         "args": ["log", "--verbose", "--limit", "${setting:logLimit}", "-r", "HEAD:1", "--search", "*${input:search}*", "--", "."],
         "shell": false,
@@ -633,6 +677,27 @@
       {
         "id": "history",
         "title": "%cmd.history%",
+        "command": {"default": "python3", "windows": "python"},
+        "env": {
+          "SVN_PLUGIN_LANGUAGE": "${setting:messageLanguage}",
+          "SVN_PANEL_THEME": "${setting:panelTheme}",
+          "SVN_PANEL_LOG_LIMIT": "${setting:logLimit}"
+        },
+        "args": [
+          "-I", "-B", "-X", "utf8", "${plugin:dir}/svn_ui.py", "panel", "history", "${file:path}",
+          "${plugin:dir}/svn_panel.py", "${plugin:dir}/panel_list.py", "${plugin:dir}/panel_data.py",
+          "${plugin:dir}/svn_log.py"
+        ],
+        "shell": false,
+        "cwd": "${project:root}",
+        "save": "none",
+        "in": "background",
+        "output": {"to": "notify", "title": false},
+        "when": {"projectFiles": [".svn"], "remote": false}
+      },
+      {
+        "id": "history-text",
+        "title": "%cmd.history-text%",
         "command": "svn",
         "args": ["log", "--verbose", "--limit", "${setting:logLimit}", "--", "${file:path}@"],
         "shell": false,
@@ -797,7 +862,7 @@
         "description": "%dialog.log.description%",
         "fields": ["revision"],
         "footer": {
-          "left": {"command": "log", "title": "%action.log%"},
+          "left": {"command": "log-text", "title": "%action.log%"},
           "right": [
             {"command": "revision-diff", "title": "%action.revision-diff%"},
             {"command": "revision", "title": "%action.revision%"}
@@ -835,11 +900,18 @@
         "when": {"projectFiles": [".svn"]}
       },
       {
+        "command": "log",
+        "where": "tabBar",
+        "title": "%button.log%",
+        "icon": "winc:history",
+        "when": {"projectFiles": [".svn"], "remote": false, "settings": {"panelShortcuts": true}}
+      },
+      {
         "command": "dialog:lizhian.svn.log",
         "where": "tabBar",
         "title": "%button.log%",
         "icon": "winc:history",
-        "when": {"projectFiles": [".svn"], "remote": false}
+        "when": {"projectFiles": [".svn"], "remote": false, "settings": {"panelShortcuts": false}}
       },
       {
         "command": "info",
@@ -866,7 +938,13 @@
         "command": "history",
         "where": ["file", "tab", "editor"],
         "icon": "winc:history",
-        "when": {"projectFiles": [".svn"]}
+        "when": {"projectFiles": [".svn"], "remote": false, "settings": {"panelShortcuts": true}}
+      },
+      {
+        "command": "history-text",
+        "where": ["file", "tab", "editor"],
+        "icon": "winc:history",
+        "when": {"projectFiles": [".svn"], "settings": {"panelShortcuts": false}}
       },
       {"command": "blame", "where": ["file", "tab", "editor"], "icon": "winc:list", "when": {"projectFiles": [".svn"]}},
       {
@@ -924,10 +1002,17 @@
       },
       {"command": "update", "where": ["project"], "icon": "winc:download", "when": {"projectFiles": [".svn"]}},
       {
+        "command": "log",
+        "where": ["project"],
+        "icon": "winc:history",
+        "when": {"projectFiles": [".svn"], "remote": false, "settings": {"panelShortcuts": true}},
+        "title": "%button.log%"
+      },
+      {
         "command": "dialog:lizhian.svn.log",
         "where": ["project"],
         "icon": "winc:history",
-        "when": {"projectFiles": [".svn"], "remote": false},
+        "when": {"projectFiles": [".svn"], "remote": false, "settings": {"panelShortcuts": false}},
         "title": "%dialog.log%"
       },
       {"command": "diff-all", "where": ["project"], "icon": "winc:diff", "when": {"projectFiles": [".svn"]}},
@@ -959,16 +1044,28 @@
         "when": {"projectFiles": [".svn"], "remote": false, "settings": {"gitKeys": true, "panelShortcuts": false}}
       },
       {
+        "command": "log",
+        "key": "cmd+9",
+        "platforms": ["macos"],
+        "when": {"projectFiles": [".svn"], "remote": false, "settings": {"gitKeys": true, "panelShortcuts": true}}
+      },
+      {
         "command": "dialog:lizhian.svn.log",
         "key": "cmd+9",
         "platforms": ["macos"],
-        "when": {"projectFiles": [".svn"], "remote": false, "settings": {"gitKeys": true}}
+        "when": {"projectFiles": [".svn"], "remote": false, "settings": {"gitKeys": true, "panelShortcuts": false}}
+      },
+      {
+        "command": "log",
+        "key": "alt+9",
+        "platforms": ["windows", "linux"],
+        "when": {"projectFiles": [".svn"], "remote": false, "settings": {"gitKeys": true, "panelShortcuts": true}}
       },
       {
         "command": "dialog:lizhian.svn.log",
         "key": "alt+9",
         "platforms": ["windows", "linux"],
-        "when": {"projectFiles": [".svn"], "remote": false, "settings": {"gitKeys": true}}
+        "when": {"projectFiles": [".svn"], "remote": false, "settings": {"gitKeys": true, "panelShortcuts": false}}
       },
       {
         "command": "focus-commit",
