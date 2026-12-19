@@ -1,4 +1,5 @@
 """Exercise actual Tk widgets with a disposable SVN working copy and no remote account."""
+import gc
 import os
 from pathlib import Path
 import sys
@@ -40,7 +41,12 @@ class WindowTests(WorkingCopyCase):
         if not self.ui.closed:
             self.ui.worker.shutdown(wait=True)
             self.ui.editor.shutdown(wait=True)
-            self.root.destroy()
+            self.ui.locked = False
+            self.ui.desired.clear()
+            with patch("svn_panel.messagebox.askyesno", return_value=True):
+                self.ui.close()
+        del self.ui, self.files, self.root
+        gc.collect()  # Collect Tcl references on the main thread before the next test.
         self.assertEqual(self.errors, [])
 
     def wait(self, extra=lambda: True):
@@ -61,6 +67,12 @@ class WindowTests(WorkingCopyCase):
         self.files.event_generate("<ButtonRelease-1>", x=self.ui.px(x), y=y, state=state)
         self.root.update()
 
+    def key(self, widget, sequence):
+        widget.focus_force()
+        self.root.update()
+        widget.event_generate(sequence)
+        self.root.update()
+
     def dialog(self):
         return next(c for c in self.root.winfo_children() if isinstance(c, tk.Toplevel))
 
@@ -68,8 +80,7 @@ class WindowTests(WorkingCopyCase):
         self.assertEqual(len(self.files.items), 5)
         self.click(0, 9)
         self.assertEqual(len(self.files.items), 3)
-        self.files.event_generate("<Right>")
-        self.root.update()
+        self.key(self.files, "<Right>")
         self.assertEqual(len(self.files.items), 5)
         self.click(1)
         self.click(2)
@@ -78,13 +89,14 @@ class WindowTests(WorkingCopyCase):
         self.click(0)
         self.wait()
         self.assertNotIn("winc-staged", self.svn("status"))
-        self.files.event_generate("<Down>")
-        self.files.event_generate("<space>")
+        self.key(self.files, "<Down>")
+        self.assertEqual(self.files.cursor, 1)
+        self.key(self.files, "<space>")
         self.wait()
         self.assertEqual(sum(r.group == api.STAGED for r in self.ui.data.rows), 1)
         self.ui.message.insert("1.0", "preserve me")
         self.write("another.txt", "saved")
-        self.root.event_generate("<F5>")
+        self.key(self.files, "<F5>")
         self.wait(lambda: len(self.ui.data.rows) == 4)
         self.assertEqual(self.ui.draft(), "preserve me")
         self.assertTrue(self.ui.commit_button.enabled)
@@ -107,8 +119,9 @@ class WindowTests(WorkingCopyCase):
         self.wait()
         self.ui.message.focus_force()
         self.root.update()
+        self.ui.refresh(quiet=True)
         self.ui.message.event_generate(f"<{MOD}-Return>")
-        self.root.update()
+        self.wait(lambda: self.ui.modal)
         self.dialog().destroy()
         self.wait()
         self.assertEqual(self.ui.draft(), "First line\n\n说明")
@@ -119,9 +132,7 @@ class WindowTests(WorkingCopyCase):
         ok = next(b for f in dialog.winfo_children() for b in f.winfo_children()
                   if isinstance(b, Tool) and b.primary)
         with patch("svn_panel.messagebox.showinfo") as success:
-            ok.focus_force()
-            self.root.update()
-            ok.event_generate("<space>")
+            self.key(ok, "<space>")
             self.wait()
             success.assert_called_once()
         self.assertEqual(self.ui.draft(), "")
@@ -137,7 +148,7 @@ class WindowTests(WorkingCopyCase):
             self.assertEqual(seen[0][:2], ("--wait", "--diff"))
             self.click(2, 110, state=1)
             self.assertEqual(len(self.files.selected), 2)
-            self.files.event_generate("<space>")
+            self.key(self.files, "<space>")
             self.wait()
             self.assertEqual(sum(r.group == api.STAGED for r in self.ui.data.rows), 2)
             self.click(1, 111)

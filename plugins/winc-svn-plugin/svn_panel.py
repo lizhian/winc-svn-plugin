@@ -1,10 +1,12 @@
 """Standalone SVN changes and commit window, launched only on local workspaces."""
 from concurrent.futures import ThreadPoolExecutor
+from functools import partial
 import os
 from pathlib import Path
 import subprocess
 import tkinter as tk
 from tkinter import font, messagebox
+import time
 
 import svn_ui as api
 from svn_ui import STAGED, text
@@ -53,6 +55,8 @@ class Panel:
         self.editor = ThreadPoolExecutor(max_workers=4)
         self.editing = {}
         self.result = None
+        self.after_refresh = None
+        self.last_scan = 0
         self.menu = tk.Menu(root, tearoff=False)
 
         bar = tk.Frame(root, bg=p["bg"])
@@ -72,7 +76,7 @@ class Panel:
         self.files = FileList(root, self)
         self.files.pack(fill="both", expand=True, padx=s(10), pady=(s(2), s(8)))
         self.box = box = tk.Frame(root, bg=p["field"], highlightthickness=1,
-                                  highlightbackground=p["edge"])
+                                  highlightbackground=p["edge"], highlightcolor=p["accent"])
         box.pack(side="bottom", fill="x", padx=s(12), pady=(0, s(12)))
         self.summary = tk.Label(box, bg=p["field"], fg=p["sub"], font=self.small, anchor="w")
         self.summary.pack(fill="x", padx=s(9), pady=(s(7), 0))
@@ -109,8 +113,8 @@ class Panel:
             root.createcommand("tk::mac::Quit", self.close)
         self.sync()
         self.refresh()
-        self.root.after(45, self.poll)
-        self.root.after(6000, self.periodic)
+        self.poll_id = self.root.after(45, self.poll)
+        self.periodic_id = self.root.after(6000, self.periodic)
         self.root.bind("<FocusIn>", self.refocus, add="+")
         root.after_idle((self.message if focus == "commit" else self.files).focus_set)
 
@@ -181,6 +185,7 @@ class Panel:
     def poll(self):
         if self.closed:
             return
+        self.poll_id = None
         if self.result and self.result[0].done():
             future, done = self.result
             self.result = None
@@ -190,6 +195,7 @@ class Panel:
             try:
                 value = future.result()
             except Exception as exc:
+                self.after_refresh = None
                 self.desired.clear()
                 self.ready = done != self.loaded
                 self.empty = text("panel.failed")
@@ -203,18 +209,22 @@ class Panel:
                 done(value)
                 self.flush()
                 self.sync()
+                if self.after_refresh and not self.busy:
+                    callback, self.after_refresh = self.after_refresh, None
+                    callback()
         for key, future in list(self.editing.items()):
             if future.done():
                 del self.editing[key]
                 if future.exception():
                     self.show_error(future.exception())
         if not self.closed:
-            self.root.after(45, self.poll)
+            self.poll_id = self.root.after(45, self.poll)
 
     def show_error(self, exc):
         messagebox.showerror(text("dialog.changes"), error_message(exc), parent=self.root)
 
     def loaded(self, data):
+        self.last_scan = time.monotonic()
         self.data, self.ready = data, True
         self.empty = text("panel.clean")
         self.paint_location()
@@ -226,16 +236,23 @@ class Panel:
             return
         if not quiet:
             self.cache.clear()
-        self.start(lambda: scan(self.cache), self.loaded, "" if quiet else text("panel.loading"))
+        self.start(partial(scan, self.cache), self.loaded, "" if quiet else text("panel.loading"))
 
     def refocus(self, event):
-        if event.widget == self.root and self.ready:
+        if event.widget == self.root and self.ready and time.monotonic() - self.last_scan > 1:
             self.refresh(True)
 
     def periodic(self):
         if self.root.focus_displayof() and self.ready:
             self.refresh(True)
-        self.root.after(6000, self.periodic)
+        self.periodic_id = self.root.after(6000, self.periodic)
+
+    def defer(self, callback):
+        # A focus-triggered scan can overlap a click or keyboard shortcut.
+        # Execute it against the fresh list, never against an in-flight write.
+        if self.result and self.result[1] == self.loaded:
+            self.after_refresh = callback
+        return self.busy or self.modal
 
     def toggle(self, rows, on=None):
         if not self.ready or self.locked:
@@ -358,7 +375,9 @@ class Panel:
         self.files.rebuild()
 
     def revert(self, row):
-        if self.busy or not self.ask(text("confirm.revert-selected"), [row.path]):
+        if self.defer(lambda: self.revert(row)) or row not in self.data.rows:
+            return
+        if not self.ask(text("confirm.revert-selected"), [row.path]):
             return
         self.start(lambda: api.revert(api.local_path(row.path)), self.changed,
                    text("panel.saving"), lock=True)
@@ -367,13 +386,13 @@ class Panel:
         self.refresh()
 
     def history(self):
-        if not self.busy:
+        if not self.defer(self.history):
             limit = os.getenv("SVN_PANEL_LOG_LIMIT", "50")
             self.start(lambda: api.svn("log", "--limit", limit, "--", "."),
                        lambda data: self.viewer(text("button.log"), data), text("panel.loading"))
 
     def preview(self):
-        if not self.busy and self.preview_button.enabled:
+        if not self.defer(self.preview) and self.preview_button.enabled:
             self.start(lambda: api.main("preview", "staged"),
                        lambda data: self.viewer(text("action.preview"), data), text("panel.loading"))
 
@@ -411,7 +430,7 @@ class Panel:
         cancel.focus_set()
 
     def confirm_commit(self):
-        if self.busy or self.modal or not self.commit_button.enabled:
+        if self.defer(self.confirm_commit) or not self.commit_button.enabled:
             return
         try:
             approved = staged_scope(self.data.rows)
@@ -443,6 +462,12 @@ class Panel:
         if self.draft().strip() and not self.ask(text("panel.discard"), []):
             return
         self.closed = True
+        if self.poll_id is not None:
+            self.root.after_cancel(self.poll_id)
+        self.root.after_cancel(self.periodic_id)
+        if self.files.delay is not None:
+            self.files.after_cancel(self.files.delay)
+        self.after_refresh = self.result = None
         self.worker.shutdown(wait=False, cancel_futures=True)
         self.editor.shutdown(wait=False, cancel_futures=True)
         self.root.destroy()
