@@ -139,7 +139,7 @@
   "script.missingFile": "文件不存在或已删除。",
   "script.unknownAction": "未知的 SVN 操作。",
   "setting.panelShortcuts": "使用独立暂存和日志窗口",
-  "setting.panelShortcuts.description": "开启后，改动、提交和日志快捷键会打开 Python Tk 窗口。关闭后使用 Winc 原生对话框。",
+  "setting.panelShortcuts.description": "使用 Rust + CPUI 窗口管理改动、提交和日志。关闭后快捷键沿用 Winc 原生对话框。",
   "setting.panelTheme": "独立窗口主题",
   "setting.panelTheme.dark": "深色",
   "setting.panelTheme.light": "浅色",
@@ -158,8 +158,6 @@
   "panel.clean": "工作副本没有改动",
   "panel.delete": "这些文件在磁盘上缺失。要将它们标记为删除并暂存吗？",
   "panel.add": "将以下未跟踪的文件添加到 SVN 并暂存？",
-  "panel.more": "另有 {count} 项",
-  "panel.fileOnly": "请选择普通文件",
   "panel.copy": "复制相对路径",
   "panel.expand": "展开所有分组",
   "panel.collapse": "折叠所有分组",
@@ -168,7 +166,6 @@
   "panel.close": "关闭",
   "panel.confirm": "确认将下列 {count} 项直接提交到 SVN 仓库？提交以磁盘上的最新内容为准，包含新增的父目录。请先在 Winc 中保存编辑。",
   "panel.discard": "放弃尚未提交的说明并关闭窗口？已暂存的文件会保留。",
-  "panel.noTk": "暂存和日志窗口需要带 Tk 8.6 或更高版本的 Python 和图形桌面。可在「设置 → 插件 → SVN」关闭「使用独立暂存和日志窗口」，继续使用原生对话框。",
   "panel.incomplete": "独立窗口文件不完整，请重新安装 SVN 插件。",
   "panel.folder": "仅添加目录并查看文件…",
   "panel.folderConfirm": "要仅将这个目录加入 SVN 以列出其中的改动吗？目录内的文件不会被添加或暂存。提交其中某个文件时会一并提交所需的新目录。",
@@ -192,5 +189,11 @@
   "log.count": "{count} 条提交记录",
   "log.enter": "按回车搜索完整历史",
   "log.paths": "改动文件及目录（{count}）",
-  "log.noDiff": "该版本没有可显示的文本差异。"
+  "log.noDiff": "该版本没有可显示的文本差异。",
+  "ui.more": "更多操作",
+  "ui.copyDiff": "复制差异",
+  "ui.status": "状态",
+  "ui.path": "路径",
+  "ui.offline": "SVN 后端已退出，请重新打开窗口。",
+  "ui.loadingDiff": "正在读取差异…"
 }

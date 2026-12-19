@@ -61,7 +61,7 @@ def executable(program):
 
 
 def winc(*args):
-    subprocess.run([executable("winc"), *args], check=True)
+    subprocess.run([executable("winc"), *args], stdout=subprocess.DEVNULL, check=True)
 
 
 def svn(*args, data=None, cwd=None, report=True):
@@ -474,15 +474,8 @@ def main(action, *args):
         if any(not Path(p).is_file() or Path(p).resolve().parent != folder for p in modules):
             raise ValueError(text("panel.incomplete"))
         sys.path.insert(0, str(folder))
-        try:
-            from svn_panel import launch
-        except ImportError as error:
-            if error.name in ("svn_panel", "panel_list", "panel_data", "svn_log"):
-                raise ValueError(text("panel.incomplete")) from None
-            if error.name not in ("tkinter", "_tkinter"):
-                raise
-            raise ValueError(text("panel.noTk")) from None
-        return launch(focus, target)
+        from svn_panel import serve
+        return serve(focus, target)
     if action in ("changes", "scopes"):
         return choices(action)
     if action == "revisions":

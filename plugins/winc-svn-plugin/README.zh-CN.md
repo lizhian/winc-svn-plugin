@@ -12,9 +12,9 @@
 
 在 Winc 终端检查 `svn --version --quiet`、`python3 --version`（Windows 用 `python --version`）以及 `winc --version`。从文件列表打开文件、并排比较和三栏合并需要 `winc` 命令。更改 PATH 后请重新启动 Winc。
 
-独立窗口需要图形桌面和 Tk 8.6 及以上。运行 `python3 -m tkinter`（Windows 用 `python -m tkinter`）应出现测试窗口。macOS 可使用 python.org 安装包，Homebrew 用户需安装与 Python 次版本匹配的 `python-tk`。Ubuntu / Debian 可安装 `python3-tk`。Windows 安装 Python 时勾选 Tcl/Tk。没有 Tk 时，在「设置 → 插件 → SVN」关闭「使用独立暂存和日志窗口」，或从项目右键菜单使用「SVN · 改动列表」和「SVN · 提交」。
+独立暂存、日志和差异预览窗口使用 Rust + CPUI，需要图形桌面。请使用适配系统和处理器的 ZIP。macOS 13 及以上使用通用包，Windows 和 Linux 使用各自的 x64 包。安装包已包含图形程序，无需安装 Rust 或 Tk。源码开发者需先编译并将 `winc-svn-ui` 加入 PATH。
 
-在「设置 → 模块」开启插件和终端。在「设置 → 插件 → 添加插件」选择 ZIP 压缩包或加载含有 `plugin.json` 的开发目录，按提示启用并授权。清单只申请执行 `svn` 及以指定参数启动插件内脚本的 Python 权限。脚本使用标准库调用 `svn` 和 `winc`，不安装工具，也没有常驻服务。
+关闭旧版窗口，在「设置 → 模块」开启插件和终端。在「设置 → 插件 → 添加插件」选择插件 ZIP，按提示启用并授权。清单申请执行 `svn`、用 Python 运行插件脚本，以及通过内置的 `bin/winc-svn-ui`（Windows 带 `.exe`）启动独立窗口。窗口通过本地管道连接 Python 脚本，脚本使用标准库调用 SVN 和 Winc。关闭「使用独立暂存和日志窗口」后快捷键会打开 Winc 原生对话框。
 
 ## 提示语言和 Windows 路径
 
@@ -61,7 +61,7 @@ Windows 安装版可直接使用 PATH 中的 `bin\winc.cmd` 定位上一级的 `
 - 列表按版本从新到旧排列，提交时间使用本地时区。按方向键选择版本，下方显示完整提交说明、改动路径和复制来源。拖动分隔条可调整列表与详情大小。
 - 按 `⌘F` / `Ctrl+F` 聚焦搜索框。输入文字即时筛选已加载的记录，按回车或点「搜索」在完整历史中查找作者、路径或说明。输入 `r123` 并按回车可定位版本。点「加载更早记录」继续翻页，默认每页 50 条，可在插件设置中调整「日志条数」。
 - 在版本或文件列表中双击或按回车显示该版本的项目差异或单条路径的差异。`⌘C` / `Ctrl+C` 复制版本号或路径。F5 或 `⌘R` / `Ctrl+R` 刷新。Esc 先清空搜索，再关闭窗口。
-- 查询只读取 SVN 仓库，不执行更新或切换。认证过期时先运行「SVN：连接仓库并验证身份」。未安装 Tk 时可关闭「使用独立暂存和日志窗口」，或选择名称中含「在编辑器中」的文本命令。
+- 查询只读取 SVN 仓库，不执行更新或切换。认证过期时先运行「SVN：连接仓库并验证身份」。如需文本输出，可选择名称中含「在编辑器中」的命令。
 
 ## 原生对话框
 
@@ -87,6 +87,6 @@ Windows 安装版可直接使用 PATH 中的 `bin\winc.cmd` 定位上一级的 `
 
 ## 范围
 
-面向本地工作副本。独立窗口使用 Python Tk，原生对话框继续可用。Winc v1 尚未提供接入内置 Git 侧栏的接口，详见 [Winc #2230](https://github.com/DEEIX-AI/Winc/issues/2230)。只打开工作副本的子目录时，请改为打开含 `.svn` 的根目录。
+面向本地工作副本。独立窗口使用 CPUI，原生对话框继续可用。Winc v1 尚未提供接入内置 Git 侧栏的接口，详见 [Winc #2230](https://github.com/DEEIX-AI/Winc/issues/2230)。只打开工作副本的子目录时，请改为打开含 `.svn` 的根目录。
 
 [Winc 插件手册](https://winc.si/zh-cn/manual/plugins/) · [Winc Git 操作](https://winc.si/zh-cn/manual/git/) · [Subversion](https://subversion.apache.org/)

@@ -35,6 +35,8 @@ class ManifestTests(unittest.TestCase):
                     refs.add(key)
                     fields = {arg.arg for arg in call.keywords}
                     self.assertEqual(placeholders.setdefault(key, fields), fields, key)
+        for source in (PLUGIN.parents[1] / "native" / "src").glob("*.rs"):
+            refs.update(re.findall(r'\.(?:t|count)\("([a-zA-Z0-9_.-]+)"', source.read_text(encoding="utf-8")))
         for language in ["zh-CN", "en-US"]:
             strings = json.loads((PLUGIN / "locales" / (language + ".json")).read_text(encoding="utf-8"))
             self.assertEqual(refs, set(strings))
@@ -109,7 +111,8 @@ class ManifestTests(unittest.TestCase):
             self.assertFalse(COMMANDS[cmd]["when"]["remote"])
             self.assertEqual(COMMANDS[cmd]["in"], "background")
             self.assertEqual(COMMANDS[cmd]["output"], {"to": "notify", "title": False})
-            self.assertEqual(COMMANDS[cmd]["args"][:4], ["-I", "-B", "-X", "utf8"])
+            self.assertEqual(COMMANDS[cmd]["command"], "winc-svn-ui")
+            self.assertEqual(COMMANDS[cmd]["args"][:2], ["${plugin:dir}/svn_ui.py", "panel"])
             modules = [Path(p).name for p in COMMANDS[cmd]["args"] if p.endswith(".py")]
             self.assertCountEqual(modules, [p.name for p in PLUGIN.glob("*.py")])
 
@@ -168,6 +171,11 @@ class WorkingCopyCase(unittest.TestCase):
         program = cmd["command"]
         if isinstance(program, dict):
             program = program["windows" if os.name == "nt" else "default"]
+        if program == "winc-svn-ui":
+            # Direct backend protocol tests run the same isolated Python child
+            # as the native launcher, including its checked module paths.
+            program = sys.executable
+            cmd = dict(cmd, args=["-I", "-B", "-X", "utf8", *cmd["args"]])
         env = {**self.env, **{k: expand(v) for k, v in cmd.get("env", {}).items()}}
         return [program, *map(expand, cmd["args"])], expand(cmd["cwd"]), env
 

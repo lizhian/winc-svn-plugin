@@ -139,7 +139,7 @@
   "script.missingFile": "The file is missing or has been deleted.",
   "script.unknownAction": "Unknown SVN action.",
   "setting.panelShortcuts": "Use standalone staging and log windows",
-  "setting.panelShortcuts.description": "Open Python Tk windows for Changes, Commit and Log shortcuts. Turn off to use Winc dialogs.",
+  "setting.panelShortcuts.description": "Open CPUI windows for changes, commits and history. Turn off to use Winc dialogs.",
   "setting.panelTheme": "Window theme",
   "setting.panelTheme.dark": "Dark",
   "setting.panelTheme.light": "Light",
@@ -158,8 +158,6 @@
   "panel.clean": "No changes in this working copy",
   "panel.delete": "These files are missing. Schedule their deletion and stage them?",
   "panel.add": "Add these untracked files to SVN and stage them?",
-  "panel.more": "{count} more",
-  "panel.fileOnly": "Select a regular file",
   "panel.copy": "Copy relative path",
   "panel.expand": "Expand all groups",
   "panel.collapse": "Collapse all groups",
@@ -168,7 +166,6 @@
   "panel.close": "Close",
   "panel.confirm": "Commit the following {count} paths directly to SVN? This uses the latest files on disk and includes required new parent folders. Save edits in Winc first.",
   "panel.discard": "Discard the commit message and close? Files will remain staged.",
-  "panel.noTk": "Staging and log windows require Python with Tk 8.6 or later and a graphical desktop. Turn off “Use standalone staging and log windows” in Settings → Plugins → SVN for native dialogs.",
   "panel.incomplete": "Window files are incomplete. Reinstall the SVN plugin.",
   "panel.folder": "Add folder without contents…",
   "panel.folderConfirm": "Add just this directory to SVN to list its contents? No child files will be added or staged. Committing a child file later will include its required new parent directories.",
@@ -192,5 +189,11 @@
   "log.count": "Commits shown: {count}",
   "log.enter": "Press Enter to search all history",
   "log.paths": "Changed paths ({count})",
-  "log.noDiff": "No textual differences to display for this revision."
+  "log.noDiff": "No textual differences to display for this revision.",
+  "ui.more": "More actions",
+  "ui.copyDiff": "Copy diff",
+  "ui.status": "Status",
+  "ui.path": "Path",
+  "ui.offline": "SVN stopped responding. Reopen this window.",
+  "ui.loadingDiff": "Loading diff…"
 }

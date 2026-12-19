@@ -1,0 +1,109 @@
+"""Exercise the CPUI-to-SVN protocol over real pipes and disposable repositories."""
+import json
+import subprocess
+from threading import Timer
+
+from test_plugin import FILE, WorkingCopyCase
+
+
+class BridgeTests(WorkingCopyCase):
+    def start(self, command):
+        argv, cwd, env = self.command(command, language="zh-CN")
+        env.update(SVN_PANEL_LOG_LIMIT="1", SVN_PANEL_THEME="light")
+        self.child = subprocess.Popen(argv, cwd=cwd, env=env, text=True, encoding="utf-8",
+                                      stdin=subprocess.PIPE, stdout=subprocess.PIPE)
+        self.addCleanup(self.stop)
+        self.timeout = Timer(40, self.child.kill)
+        self.timeout.start()
+        hello = self.receive()
+        self.assertTrue(hello["light"])
+        self.assertEqual(hello["project"], self.wc.name)
+        self.assertEqual(hello["strings"]["message.empty"], "请填写提交说明。")
+        return hello
+
+    def stop(self):
+        self.child.stdin.close()
+        try:
+            self.assertEqual(self.child.wait(timeout=10), 0)
+        finally:
+            self.timeout.cancel()
+            self.child.stdout.close()
+            if self.child.poll() is None:
+                self.child.kill()
+                self.child.wait()
+
+    def receive(self):
+        line = self.child.stdout.readline()
+        self.assertTrue(line, "Unexpected backend exit")
+        return json.loads(line)
+
+    def request(self, op, error=False, **args):
+        print(json.dumps(dict(op=op, **args), ensure_ascii=False), file=self.child.stdin, flush=True)
+        reply = self.receive()
+        self.assertEqual(reply["op"], op)
+        if error:
+            self.assertTrue(reply.get("error"), reply)
+            return reply["error"]
+        self.assertNotIn("error", reply)
+        return reply["data"]
+
+    def test_focus_and_confirmed_paths(self):
+        self.write(FILE, "selected\n")
+        self.write("other.txt", "private\n")
+        self.assertEqual(self.start("open-panel")["focus"], "files")
+        self.assertTrue(json.loads(self.invoke("focus-commit", stdin=b""))["reuse"])
+        self.assertEqual(self.receive(), {"op": "focus", "data": True})
+        snapshot = self.request("refresh", force=True)
+        rows = {f["row"][0]: f for group in snapshot["groups"] for f in group["files"]}
+        self.assertTrue(rows[FILE]["checkable"])
+        self.request("set", rows=[rows[FILE]["row"]], checked=True)
+        patch = self.request("preview")
+        self.assertIn("+selected", patch)
+        self.assertNotIn("private", patch)
+        self.request("commit", error=True)
+        message = '调整界面\n\n第二行 "UTF-8"'
+        self.assertEqual(self.request("prepare", message=message), [[FILE, "M"]])
+        self.svn("changelist", "winc-staged", "other.txt")
+        self.request("commit", error=True)
+        self.svn("changelist", "--remove", "other.txt")
+        self.request("commit", error=True)  # Expired confirmations cannot be replayed.
+        self.request("prepare", message=message)
+        self.request("commit")
+        self.assertIn(message, self.svn("log", "-r", "HEAD"))
+        self.assertEqual(self.svn("cat", "-r", "HEAD", "other.txt"), "base\n")
+
+    def test_stale_rows_and_added_directory(self):
+        self.write("other.txt", "private\n")
+        (self.wc / "docs").mkdir()
+        self.write("docs/first.txt", "new\n")
+        self.start("focus-commit")
+        snapshot = self.request("refresh")
+        rows = {f["row"][0]: f["row"] for group in snapshot["groups"] for f in group["files"]}
+        self.svn("changelist", "review", "other.txt")
+        self.request("revert", row=rows["other.txt"], error=True)
+        self.request("set", rows=[rows["other.txt"]], checked=True, error=True)
+        self.assertEqual((self.wc / "other.txt").read_bytes(), b"private\n")
+        after = self.request("folder", row=rows["docs"])
+        names = {f["row"][0]: f["row"][1] for group in after["groups"] for f in group["files"]}
+        self.assertEqual(names["docs"], "A")
+        self.assertIn("?", names.values())
+
+    def test_file_history_search_paging_and_diffs(self):
+        self.write(FILE, "file change\n")
+        self.write("other.txt", "separate change\n")
+        self.invoke("commit", scope="all", message="改动\n\n第二行")
+        self.svn("update")
+        self.assertEqual(self.start("history")["target"], FILE)
+        page = self.request("log", query="")
+        self.assertTrue(page["more"])
+        first, = page["entries"]
+        self.assertEqual(first["paths"][first["selected"]][1], "/trunk/" + FILE)
+        diff = self.request("diff", revision=3, index=first["selected"])
+        self.assertIn("+file change", diff)
+        self.assertNotIn("separate change", diff)
+        self.assertIn("+separate change", self.request("diff", revision=3, index=None))
+        older = self.request("log", query="", before=3)
+        self.assertEqual(older["entries"][0]["revision"], 2)
+        self.assertFalse(older["more"])
+        self.assertEqual(self.request("log", query="第二行")["entries"], [first])
+        self.request("diff", revision=2, index=0, error=True)

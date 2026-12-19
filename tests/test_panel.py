@@ -1,4 +1,4 @@
-"""Real SVN tests for the standalone window, also runnable without Tk."""
+"""Real SVN tests for the standalone window, independent of the CPUI renderer."""
 import os
 from pathlib import Path
 import sys
@@ -148,9 +148,9 @@ class PanelTests(WorkingCopyCase):
         self.assertEqual(Path("docs @/keep.md").read_bytes(), b"not picked")
 
     def test_isolated_panel_loader(self):
-        self.write("tkinter.py", "raise RuntimeError('loaded working copy')\n")
+        self.write("panel_data.py", "raise RuntimeError('loaded working copy')\n")
         argv, cwd, env = self.command("open-panel", language="en-US")
-        result = self.run_tool(argv[:-1] + [str(self.wc / "tkinter.py")], cwd, env=env, ok=False)
+        result = self.run_tool(argv[:-1] + [str(self.wc / "panel_data.py")], cwd, env=env, ok=False)
         self.assertIn("incomplete", result)
 
 

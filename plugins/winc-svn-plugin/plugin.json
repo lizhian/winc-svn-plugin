@@ -5,10 +5,11 @@
   "id": "lizhian.svn",
   "name": "SVN",
   "description": "%plugin.description%",
-  "version": "1.1.1",
+  "version": "1.2.0",
   "winc": ">=0.3.798",
   "license": "MIT",
   "permissions": [
+    {"kind": "process", "command": "winc-svn-ui", "args": ["${plugin:dir}/svn_ui.py", "panel"]},
     {"kind": "process", "command": "svn"},
     {"kind": "process", "command": "python3", "args": ["-I", "-B", "-X", "utf8", "${plugin:dir}/svn_ui.py"]},
     {"kind": "process", "command": "python", "args": ["-I", "-B", "-X", "utf8", "${plugin:dir}/svn_ui.py"]}
@@ -172,16 +173,15 @@
       {
         "id": "open-panel",
         "title": "%cmd.open-panel%",
-        "command": {"default": "python3", "windows": "python"},
+        "command": "winc-svn-ui",
         "env": {
           "SVN_PLUGIN_LANGUAGE": "${setting:messageLanguage}",
           "SVN_PANEL_THEME": "${setting:panelTheme}",
           "SVN_PANEL_LOG_LIMIT": "${setting:logLimit}"
         },
         "args": [
-          "-I", "-B", "-X", "utf8", "${plugin:dir}/svn_ui.py", "panel", "files",
-          "${plugin:dir}/svn_panel.py", "${plugin:dir}/panel_list.py", "${plugin:dir}/panel_data.py",
-          "${plugin:dir}/svn_log.py"
+          "${plugin:dir}/svn_ui.py", "panel", "files",
+          "${plugin:dir}/svn_panel.py", "${plugin:dir}/panel_data.py"
         ],
         "shell": false,
         "cwd": "${project:root}",
@@ -193,16 +193,15 @@
       {
         "id": "focus-commit",
         "title": "%cmd.focus-commit%",
-        "command": {"default": "python3", "windows": "python"},
+        "command": "winc-svn-ui",
         "env": {
           "SVN_PLUGIN_LANGUAGE": "${setting:messageLanguage}",
           "SVN_PANEL_THEME": "${setting:panelTheme}",
           "SVN_PANEL_LOG_LIMIT": "${setting:logLimit}"
         },
         "args": [
-          "-I", "-B", "-X", "utf8", "${plugin:dir}/svn_ui.py", "panel", "commit",
-          "${plugin:dir}/svn_panel.py", "${plugin:dir}/panel_list.py", "${plugin:dir}/panel_data.py",
-          "${plugin:dir}/svn_log.py"
+          "${plugin:dir}/svn_ui.py", "panel", "commit",
+          "${plugin:dir}/svn_panel.py", "${plugin:dir}/panel_data.py"
         ],
         "shell": false,
         "cwd": "${project:root}",
@@ -585,16 +584,15 @@
       {
         "id": "log",
         "title": "%cmd.log%",
-        "command": {"default": "python3", "windows": "python"},
+        "command": "winc-svn-ui",
         "env": {
           "SVN_PLUGIN_LANGUAGE": "${setting:messageLanguage}",
           "SVN_PANEL_THEME": "${setting:panelTheme}",
           "SVN_PANEL_LOG_LIMIT": "${setting:logLimit}"
         },
         "args": [
-          "-I", "-B", "-X", "utf8", "${plugin:dir}/svn_ui.py", "panel", "log",
-          "${plugin:dir}/svn_panel.py", "${plugin:dir}/panel_list.py", "${plugin:dir}/panel_data.py",
-          "${plugin:dir}/svn_log.py"
+          "${plugin:dir}/svn_ui.py", "panel", "log",
+          "${plugin:dir}/svn_panel.py", "${plugin:dir}/panel_data.py"
         ],
         "shell": false,
         "cwd": "${project:root}",
@@ -618,16 +616,15 @@
       {
         "id": "log-search",
         "title": "%cmd.log-search%",
-        "command": {"default": "python3", "windows": "python"},
+        "command": "winc-svn-ui",
         "env": {
           "SVN_PLUGIN_LANGUAGE": "${setting:messageLanguage}",
           "SVN_PANEL_THEME": "${setting:panelTheme}",
           "SVN_PANEL_LOG_LIMIT": "${setting:logLimit}"
         },
         "args": [
-          "-I", "-B", "-X", "utf8", "${plugin:dir}/svn_ui.py", "panel", "search",
-          "${plugin:dir}/svn_panel.py", "${plugin:dir}/panel_list.py", "${plugin:dir}/panel_data.py",
-          "${plugin:dir}/svn_log.py"
+          "${plugin:dir}/svn_ui.py", "panel", "search",
+          "${plugin:dir}/svn_panel.py", "${plugin:dir}/panel_data.py"
         ],
         "shell": false,
         "cwd": "${project:root}",
@@ -677,16 +674,15 @@
       {
         "id": "history",
         "title": "%cmd.history%",
-        "command": {"default": "python3", "windows": "python"},
+        "command": "winc-svn-ui",
         "env": {
           "SVN_PLUGIN_LANGUAGE": "${setting:messageLanguage}",
           "SVN_PANEL_THEME": "${setting:panelTheme}",
           "SVN_PANEL_LOG_LIMIT": "${setting:logLimit}"
         },
         "args": [
-          "-I", "-B", "-X", "utf8", "${plugin:dir}/svn_ui.py", "panel", "history", "${file:path}",
-          "${plugin:dir}/svn_panel.py", "${plugin:dir}/panel_list.py", "${plugin:dir}/panel_data.py",
-          "${plugin:dir}/svn_log.py"
+          "${plugin:dir}/svn_ui.py", "panel", "history", "${file:path}",
+          "${plugin:dir}/svn_panel.py", "${plugin:dir}/panel_data.py"
         ],
         "shell": false,
         "cwd": "${project:root}",

@@ -12,9 +12,9 @@ Use Winc 0.3.798 or newer, the Subversion CLI (1.14 or newer recommended) and Py
 
 Verify `svn --version --quiet`, `python3 --version` (Windows uses `python`) and `winc --version` in Winc's terminal. Opening files from the picker and native two-way and three-way views require the Winc CLI.
 
-The standalone windows require a graphical desktop and Tk 8.6 or later. Check with `python3 -m tkinter` (Windows uses `python -m tkinter`). On macOS, use the python.org installer or Homebrew's matching `python-tk` formula. On Debian or Ubuntu, install `python3-tk`. On Windows, enable Tcl/Tk in the Python installer. Without Tk, disable **Use standalone staging and log windows** in Settings → Plugins → SVN or use the original Changes and Commit dialogs from the project context menu.
+The staging, log and diff windows use Rust and CPUI on a graphical desktop. Choose the universal ZIP for macOS 13 or later, or the matching x64 ZIP for Windows or Linux. The archive includes the native executable. You can use it without installing Rust or Tk. Source checkouts require a build of `winc-svn-ui` on PATH.
 
-Enable Plugins and Terminal in Settings → Modules. In Settings → Plugins → Add Plugin, choose the ZIP or load the directory containing `plugin.json`. Enable SVN and review the permissions for `svn` and the Python command restricted to the bundled script. The script invokes SVN and Winc on demand. It installs nothing and starts no service.
+Close previous SVN windows. Enable Plugins and Terminal in Settings → Modules. In Settings → Plugins → Add Plugin, choose the plugin ZIP. Review the process permissions for SVN, the Python adapter and the bundled `bin/winc-svn-ui` executable (`.exe` on Windows). The window talks to the adapter through local pipes. The adapter calls SVN and Winc on demand. Disable **Use standalone staging and log windows** to use Winc dialogs for the shortcuts.
 
 ## Message language and Windows paths
 
@@ -57,7 +57,7 @@ Drafts stay in memory. Winc 0.3.798 limits background commands to one hour. Copy
 - Select a revision to see its full message, changed paths and copy sources. Times use the local time zone. Drag the dividers to resize the panes.
 - Press ⌘F / Ctrl+F and type to filter loaded commits. Press Enter or click Search to search the repository history by author, path or message. Use `r123` to look up a revision. **Load older** fetches the next page. The log limit in settings defaults to 50 per page.
 - Double-click a revision or path, or press Enter, to open its diff. Use ⌘C / Ctrl+C to copy a revision number or a path. Refresh with F5 or ⌘R / Ctrl+R. Escape clears the search before closing the window.
-- Browsing is read-only. If credentials expire, authenticate in Winc first. Without Tk, turn off **Use standalone staging and log windows** or use the commands labeled **as text in editor**.
+- Browsing is read-only. If credentials expire, authenticate in Winc first. For text output, use the commands labeled **as text in editor**.
 
 ## Native dialogs and other commands
 
@@ -69,4 +69,4 @@ Drafts stay in memory. Winc 0.3.798 limits background commands to one hour. Copy
 - Update saves documents and postpones conflicts. Use Winc's inline conflict controls or three-way merge, save the result and explicitly mark the conflict resolved. Resolve property and tree conflicts with interactive `svn resolve`.
 - Use repository-relative branch paths such as `^/branches/release`. Creating a branch copies the current repository URL at HEAD and commits immediately, excluding local edits. Switching updates the working copy. Preview merges first, then review and commit the result separately. Run cleanup only when no other SVN client is writing to the working copy.
 
-Winc's [declarative plugin API](https://winc.si/zh-cn/manual/plugins/) provides dialogs, tools and menus. The standalone Tk window complements the native dialogs. See [Winc #2230](https://github.com/DEEIX-AI/Winc/issues/2230) for the proposal to reuse Winc's built-in commit sidebar.
+Winc's [declarative plugin API](https://winc.si/zh-cn/manual/plugins/) provides dialogs, tools and menus. The standalone CPUI windows complement the native dialogs. See [Winc #2230](https://github.com/DEEIX-AI/Winc/issues/2230) for the proposal to reuse Winc's built-in commit sidebar.
