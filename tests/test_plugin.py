@@ -1,10 +1,12 @@
 """Exercise commands exactly as declared, against disposable file:// repositories."""
+import ast
 import json
 import os
 from pathlib import Path
 import re
 import runpy
 import subprocess
+from string import Formatter
 import sys
 import tempfile
 import unittest
@@ -15,17 +17,29 @@ MANIFEST = json.loads((PLUGIN / "plugin.json").read_text(encoding="utf-8"))
 UI = MANIFEST["contributes"]
 COMMANDS = {item["id"]: item for item in UI["commands"]}
 INPUTS = {item["key"]: item for item in UI["inputs"]}
+# Exercise Windows SVN on an English code page. Chinese paths have their own
+# tests below, including paths the native client cannot receive as arguments.
 FILE = "-test file@3.txt" if os.name == "nt" else "-测试 文档@3.txt"
+SCRIPT = PLUGIN / "svn_ui.py"
 
 
 class ManifestTests(unittest.TestCase):
     def test_translations_and_references(self):
         self.assertEqual(len(COMMANDS), len(UI["commands"]))
         refs = set(re.findall(r"%([a-zA-Z0-9_.-]+)%", json.dumps(MANIFEST)))
+        placeholders = {}
+        for call in ast.walk(ast.parse(SCRIPT.read_text(encoding="utf-8"))):
+            if isinstance(call, ast.Call) and isinstance(call.func, ast.Name) and call.func.id == "text":
+                key = call.args[0].value
+                refs.add(key)
+                placeholders[key] = {arg.arg for arg in call.keywords}
         for language in ["zh-CN", "en-US"]:
             strings = json.loads((PLUGIN / "locales" / (language + ".json")).read_text(encoding="utf-8"))
             self.assertEqual(refs, set(strings))
             self.assertTrue(all(strings.values()))
+            for key, expected in placeholders.items():
+                fields = {name for _, name, _, _ in Formatter().parse(strings[key]) if name}
+                self.assertEqual(fields, expected, (language, key))
         targets = set(COMMANDS)
         for dialog in UI["dialogs"]:
             targets.add(f"dialog:{MANIFEST['id']}.{dialog['id']}")
@@ -40,6 +54,23 @@ class ManifestTests(unittest.TestCase):
                 self.assertLessEqual(set(needs), keys)
         for item in UI["menus"] + UI["buttons"] + UI["keybindings"]:
             self.assertIn(item["command"], targets)
+
+    def test_language_selection(self):
+        language = runpy.run_path(str(SCRIPT))["message_language"]
+        for env, expected in [
+            ({"LANG": "zh_CN.UTF-8"}, "zh-CN"),
+            ({"LANG": "zh-Hant-TW", "LC_MESSAGES": "en_GB.UTF-8"}, "en-US"),
+            ({"LC_ALL": "zh-HK", "LC_MESSAGES": "en_US"}, "zh-CN"),
+            ({"LC_ALL": "fr_FR.UTF-8"}, "en-US"),
+            ({"LC_ALL": "zh_CN", "SVN_PLUGIN_LANGUAGE": "en-US"}, "en-US"),
+            ({"LC_ALL": "C", "SVN_PLUGIN_LANGUAGE": "zh-CN"}, "zh-CN"),
+        ]:
+            with self.subTest(env=env), patch.dict(os.environ, env, clear=True):
+                self.assertEqual(language(), expected)
+        discovery = [i["discover"]["command"] for i in INPUTS.values() if "discover" in i]
+        for command in [*COMMANDS.values(), *discovery]:
+            if "${plugin:dir}/svn_ui.py" in command["args"]:
+                self.assertEqual(command["env"]["SVN_PLUGIN_LANGUAGE"], "${setting:messageLanguage}")
 
     def test_keys_and_safety(self):
         for platform, k, alt in [("macos", "cmd", "cmd"), ("windows", "ctrl", "alt"), ("linux", "ctrl", "alt")]:
@@ -89,8 +120,8 @@ class WorkingCopyTests(unittest.TestCase):
         self.svn("commit", "-m", "initial")
         self.svn("update")
 
-    def run_tool(self, argv, cwd=None, stdin=None, ok=True):
-        result = subprocess.run(argv, cwd=cwd or self.wc, env=self.env, capture_output=True, input=stdin)
+    def run_tool(self, argv, cwd=None, stdin=None, ok=True, env=None):
+        result = subprocess.run(argv, cwd=cwd or self.wc, env=env or self.env, capture_output=True, input=stdin)
         if ok:
             self.assertEqual(result.returncode, 0, (argv, result.stderr.decode(errors="replace")))
         else:
@@ -108,19 +139,46 @@ class WorkingCopyTests(unittest.TestCase):
     def write(self, name, text):
         (self.wc / name).write_bytes(text.encode("utf-8"))
 
-    def invoke(self, key, filename=FILE, line=1, stdin=None, ok=True, **inputs):
+    def command(self, key, filename=FILE, line=1, language=None, **inputs):
         cmd = INPUTS[key[1:]]["discover"]["command"] if key.startswith("?") else COMMANDS[key]
         values = {"project:root": str(self.wc), "plugin:dir": str(PLUGIN),
                   "file:path": str(self.wc / filename), "file:line": str(line)}
         values.update({"input:" + k: v for k, v in inputs.items()})
         values.update({"setting:" + s["key"]: s["default"] for s in UI["settings"]})
+        if language:
+            values["setting:messageLanguage"] = language
+
         def expand(arg):
             return re.sub(r"\$\{([^}]+)\}", lambda m: str(values[m[1]]), arg)
+
         program = cmd["command"]
         if isinstance(program, dict):
             program = program["windows" if os.name == "nt" else "default"]
-        return self.run_tool([program, *map(expand, cmd["args"])],
-                             cwd=expand(cmd["cwd"]), stdin=stdin, ok=ok)
+        env = {**self.env, **{k: expand(v) for k, v in cmd.get("env", {}).items()}}
+        return [program, *map(expand, cmd["args"])], expand(cmd["cwd"]), env
+
+    def invoke(self, key, stdin=None, ok=True, **inputs):
+        argv, cwd, env = self.command(key, **inputs)
+        return self.run_tool(argv, cwd=cwd, env=env, stdin=stdin, ok=ok)
+
+    def test_localized_errors_and_choices(self):
+        self.write(FILE, "changed\n")
+        self.write("other.txt", "in a group\n")
+        self.svn("changelist", "review {1}", "other.txt")
+        self.invoke("stage")
+        for lang, empty, invalid, staged, group in [
+            ("en-US", "Enter a commit message.", "Select a changed file first.", "Staged", "Changelist"),
+            ("zh-CN", "请填写提交说明。", "请先选择改动文件。", "已暂存", "变更列表"),
+        ]:
+            with self.subTest(language=lang):
+                error = self.invoke("commit", scope="staged", message=" ", language=lang, ok=False)
+                self.assertEqual(error.strip(), empty)
+                error = self.invoke("stage-selected", changed="select", language=lang, ok=False)
+                self.assertEqual(error.strip(), invalid)
+                self.assertIn(" · " + staged, self.invoke("?changed", language=lang))
+                self.assertIn("@review {1}\t" + group + " · review {1}", self.invoke("?scope", language=lang))
+        self.assertIn("No changes to commit", self.invoke("commit", scope="@empty", message="x", ok=False))
+        self.assertIn("UTF-8", self.invoke("rollback", stdin=b"\xff", language="zh-CN", ok=False))
 
     def test_staged_commit_and_literal_arguments(self):
         self.write(FILE, "changed\n")
@@ -227,6 +285,12 @@ class WorkingCopyTests(unittest.TestCase):
         self.invoke("check-updates")
         self.invoke("lock")
         self.invoke("unlock")
+        self.wc = dest
+        self.write("other.txt", "中文目录中的修改\n")
+        self.invoke("stage", filename="other.txt")
+        self.assertIn("中文目录中的修改", self.invoke("preview", scope="staged"))
+        self.invoke("commit", scope="staged", message="update from a Unicode folder")
+        self.assertEqual(self.invoke("status"), "")
 
     def test_unicode_path_in_status_and_open(self):
         name = "中文 & 100% @2.txt"
@@ -236,6 +300,15 @@ class WorkingCopyTests(unittest.TestCase):
         call = self.record_winc("open-selected", changed=value)
         self.assertEqual(call["argv"], [str(self.wc / name)])
         self.assertEqual(call["contents"], ["内容\n"])
+        if os.name == "nt" and name.encode("mbcs", "replace").decode("mbcs") != name:
+            error = self.invoke("stage-selected", changed=value, language="en-US", ok=False)
+            self.assertIn("E721113", error)
+            self.assertIn("Windows code page", error)
+            self.assertIn(value + "\t?", self.invoke("?changed"))
+        else:
+            self.invoke("stage-selected", changed=value)
+            self.assertIn(value + "\tA", self.invoke("?changed"))
+        self.assertEqual((self.wc / name).read_bytes(), "内容\n".encode())
 
     def test_log_and_diff(self):
         self.write(FILE, "一\nnew\n")
@@ -313,21 +386,21 @@ class WorkingCopyTests(unittest.TestCase):
     def record_winc(self, key, **inputs):
         # Only replace the GUI call. Inspect the actual SVN data before the
         # helper removes its temporary files, including on Windows.
-        main = runpy.run_path(str(PLUGIN / "svn_ui.py"))["main"]
+        argv, cwd, env = self.command(key, **inputs)
         call = {}
 
         def record(*args):
             call["argv"] = list(args)
             call["contents"] = [Path(p).read_text(encoding="utf-8") for p in args if not p.startswith("--")]
 
-        args = COMMANDS[key]["args"]
-        values = {"${file:path}": str(self.wc / FILE), **{"${input:" + k + "}": str(v) for k, v in inputs.items()}}
-        start = args.index("${plugin:dir}/svn_ui.py") + 1
+        start = next(i for i, arg in enumerate(argv) if Path(arg) == SCRIPT) + 1
         previous = Path.cwd()
         try:
-            os.chdir(self.wc)
-            with patch.dict(main.__globals__, winc=record), patch.dict(os.environ, self.env):
-                main(*(values.get(arg, arg) for arg in args[start:]))
+            os.chdir(cwd)
+            with patch.dict(os.environ, env):
+                main = runpy.run_path(str(SCRIPT))["main"]
+                with patch.dict(main.__globals__, winc=record):
+                    main(*argv[start:])
         finally:
             os.chdir(previous)
         return call
