@@ -1,0 +1,917 @@
+{
+  "$schema": "https://winc.si/schema/plugin.schema.json",
+  "manifestVersion": 1,
+  "type": "declarative",
+  "id": "lizhian.svn",
+  "name": "SVN",
+  "description": "%plugin.description%",
+  "version": "1.0.0",
+  "winc": ">=0.3.798",
+  "license": "MIT",
+  "permissions": [
+    {"kind": "process", "command": "svn"},
+    {"kind": "process", "command": "python3", "args": ["-I", "-B", "-X", "utf8", "${plugin:dir}/svn_ui.py"]},
+    {"kind": "process", "command": "python", "args": ["-I", "-B", "-X", "utf8", "${plugin:dir}/svn_ui.py"]}
+  ],
+  "requires": [{"program": "svn", "message": "%requires.svn%", "url": "https://subversion.apache.org/packages.html"}],
+  "contributes": {
+    "settings": [
+      {
+        "key": "logLimit",
+        "title": "%setting.logLimit%",
+        "type": "number",
+        "default": 50,
+        "min": 1,
+        "max": 500,
+        "integer": true
+      },
+      {
+        "key": "gitKeys",
+        "title": "%setting.gitKeys%",
+        "type": "boolean",
+        "default": true,
+        "description": "%setting.gitKeys.description%"
+      }
+    ],
+    "inputs": [
+      {
+        "key": "changed",
+        "title": "%input.changed%",
+        "type": "choice",
+        "remember": false,
+        "required": true,
+        "description": "%input.changed.description%",
+        "discover": {
+          "auto": "select",
+          "command": {
+            "command": {"default": "python3", "windows": "python"},
+            "args": ["-I", "-B", "-X", "utf8", "${plugin:dir}/svn_ui.py", "changes"],
+            "shell": false,
+            "cwd": "${project:root}"
+          }
+        }
+      },
+      {
+        "key": "scope",
+        "title": "%input.scope%",
+        "type": "choice",
+        "remember": false,
+        "options": ["staged", "all"],
+        "default": "staged",
+        "required": true,
+        "description": "%input.scope.description%",
+        "optionLabels": ["%input.scope.0%", "%input.scope.1%"],
+        "discover": {
+          "auto": "staged",
+          "command": {
+            "command": {"default": "python3", "windows": "python"},
+            "args": ["-I", "-B", "-X", "utf8", "${plugin:dir}/svn_ui.py", "scopes"],
+            "shell": false,
+            "cwd": "${project:root}"
+          }
+        }
+      },
+      {
+        "key": "message",
+        "title": "%input.message%",
+        "type": "text",
+        "remember": false,
+        "pattern": "(?s).*\\S.*",
+        "patternMessage": "%message.empty%",
+        "placeholder": "%input.message.placeholder%"
+      },
+      {
+        "key": "revision",
+        "title": "%input.revision%",
+        "type": "choice",
+        "remember": false,
+        "required": true,
+        "discover": {
+          "auto": "HEAD",
+          "command": {
+            "command": {"default": "python3", "windows": "python"},
+            "args": ["-I", "-B", "-X", "utf8", "${plugin:dir}/svn_ui.py", "revisions", "${setting:logLimit}"],
+            "shell": false,
+            "cwd": "${project:root}"
+          }
+        }
+      },
+      {
+        "key": "number",
+        "title": "%input.number%",
+        "type": "number",
+        "remember": false,
+        "default": 1,
+        "min": 1,
+        "integer": true
+      },
+      {
+        "key": "search",
+        "title": "%input.search%",
+        "type": "text",
+        "remember": false,
+        "pattern": ".*\\S.*",
+        "placeholder": "%input.search.placeholder%"
+      },
+      {
+        "key": "branch",
+        "title": "%input.branch%",
+        "type": "text",
+        "remember": false,
+        "pattern": "\\^/[^/\\s@][^\\s@]*",
+        "patternMessage": "%branch.pattern%",
+        "description": "%input.branch.description%"
+      },
+      {
+        "key": "url",
+        "title": "%input.url%",
+        "type": "text",
+        "remember": false,
+        "pattern": "(?:(?:https?|svn|svn\\+ssh)://(?:[^/\\s:@]+@)?[^/\\s@]+(?:/[^\\s]*)?|file:///\\S+)",
+        "patternMessage": "%url.pattern%",
+        "placeholder": "%input.url.placeholder%"
+      },
+      {"key": "parent", "title": "%input.parent%", "type": "folder", "remember": false},
+      {
+        "key": "name",
+        "title": "%input.name%",
+        "type": "text",
+        "remember": false,
+        "pattern": "[^/\\\\:\\r\\n]+",
+        "placeholder": "%input.name.placeholder%"
+      }
+    ],
+    "commands": [
+      {
+        "id": "status",
+        "title": "%cmd.status%",
+        "command": "svn",
+        "args": ["status", "--ignore-externals", "--", "."],
+        "shell": false,
+        "cwd": "${project:root}",
+        "save": "none",
+        "in": "background",
+        "output": "popup",
+        "when": {"projectFiles": [".svn"]}
+      },
+      {
+        "id": "check-updates",
+        "title": "%cmd.check-updates%",
+        "command": "svn",
+        "args": ["status", "--show-updates", "--ignore-externals", "--", "."],
+        "shell": false,
+        "cwd": "${project:root}",
+        "save": "none",
+        "in": "terminal",
+        "when": {"projectFiles": [".svn"]}
+      },
+      {
+        "id": "update",
+        "title": "%cmd.update%",
+        "command": "svn",
+        "args": ["update", "--accept", "postpone", "--", "."],
+        "shell": false,
+        "cwd": "${project:root}",
+        "save": "all",
+        "in": "terminal",
+        "when": {"projectFiles": [".svn"]}
+      },
+      {
+        "id": "update-file",
+        "title": "%cmd.update-file%",
+        "command": "svn",
+        "args": ["update", "--accept", "postpone", "--", "${file:path}@"],
+        "shell": false,
+        "cwd": "${project:root}",
+        "save": "file",
+        "in": "terminal",
+        "when": {"projectFiles": [".svn"]}
+      },
+      {
+        "id": "info",
+        "title": "%cmd.info%",
+        "command": "svn",
+        "args": ["info", "--", "."],
+        "shell": false,
+        "cwd": "${project:root}",
+        "save": "none",
+        "in": "background",
+        "output": "popup",
+        "when": {"projectFiles": [".svn"]}
+      },
+      {
+        "id": "authenticate",
+        "title": "%cmd.authenticate%",
+        "command": "svn",
+        "args": ["info", "-r", "HEAD", "--", "${input:url}@"],
+        "shell": false,
+        "cwd": "${project:root}",
+        "save": "none",
+        "in": "terminal",
+        "when": {"remote": false}
+      },
+      {
+        "id": "cleanup",
+        "title": "%cmd.cleanup%",
+        "command": "svn",
+        "args": ["cleanup", "--", "."],
+        "shell": false,
+        "cwd": "${project:root}",
+        "save": "none",
+        "in": "background",
+        "output": "notify",
+        "when": {"projectFiles": [".svn"]},
+        "confirm": "%confirm.cleanup%"
+      },
+      {
+        "id": "checkout",
+        "title": "%cmd.checkout%",
+        "command": {"default": "python3", "windows": "python"},
+        "args": [
+          "-I",
+          "-B",
+          "-X",
+          "utf8",
+          "${plugin:dir}/svn_ui.py",
+          "checkout",
+          "${input:url}",
+          "${input:parent}",
+          "${input:name}"
+        ],
+        "shell": false,
+        "cwd": "${project:root}",
+        "save": "none",
+        "in": "background",
+        "output": "openFolder",
+        "when": {"remote": false},
+        "confirm": "%confirm.checkout%"
+      },
+      {
+        "id": "diff-all",
+        "title": "%cmd.diff-all%",
+        "command": "svn",
+        "args": ["diff", "--internal-diff", "--", "."],
+        "shell": false,
+        "cwd": "${project:root}",
+        "save": "none",
+        "in": "background",
+        "output": {"to": "newDocument", "language": "diff"},
+        "when": {"projectFiles": [".svn"]}
+      },
+      {
+        "id": "diff-file",
+        "title": "%cmd.diff-file%",
+        "command": "svn",
+        "args": ["diff", "--internal-diff", "--", "${file:path}"],
+        "shell": false,
+        "cwd": "${project:root}",
+        "save": "none",
+        "in": "background",
+        "output": {"to": "newDocument", "language": "diff"},
+        "when": {"projectFiles": [".svn"]}
+      },
+      {
+        "id": "compare",
+        "title": "%cmd.compare%",
+        "command": {"default": "python3", "windows": "python"},
+        "args": ["-I", "-B", "-X", "utf8", "${plugin:dir}/svn_ui.py", "compare", "${file:path}", "BASE"],
+        "shell": false,
+        "cwd": "${project:root}",
+        "save": "none",
+        "in": "background",
+        "output": "notify",
+        "when": {"projectFiles": [".svn"], "remote": false},
+        "requires": [{"program": "winc", "message": "%requires.winc%", "url": "https://winc.si/zh-cn/manual/command-line/"}]
+      },
+      {
+        "id": "compare-prev",
+        "title": "%cmd.compare-prev%",
+        "command": {"default": "python3", "windows": "python"},
+        "args": ["-I", "-B", "-X", "utf8", "${plugin:dir}/svn_ui.py", "compare", "${file:path}", "PREV"],
+        "shell": false,
+        "cwd": "${project:root}",
+        "save": "none",
+        "in": "background",
+        "output": "notify",
+        "when": {"projectFiles": [".svn"], "remote": false},
+        "requires": [{"program": "winc", "message": "%requires.winc%", "url": "https://winc.si/zh-cn/manual/command-line/"}]
+      },
+      {
+        "id": "compare-revision",
+        "title": "%cmd.compare-revision%",
+        "command": {"default": "python3", "windows": "python"},
+        "args": ["-I", "-B", "-X", "utf8", "${plugin:dir}/svn_ui.py", "compare", "${file:path}", "${input:number}"],
+        "shell": false,
+        "cwd": "${project:root}",
+        "save": "none",
+        "in": "background",
+        "output": "notify",
+        "when": {"projectFiles": [".svn"], "remote": false},
+        "requires": [{"program": "winc", "message": "%requires.winc%", "url": "https://winc.si/zh-cn/manual/command-line/"}]
+      },
+      {
+        "id": "open-selected",
+        "title": "%cmd.open-selected%",
+        "command": {"default": "python3", "windows": "python"},
+        "args": ["-I", "-B", "-X", "utf8", "${plugin:dir}/svn_ui.py", "selected-open", "${input:changed}"],
+        "shell": false,
+        "cwd": "${project:root}",
+        "save": "none",
+        "in": "background",
+        "output": "notify",
+        "when": {"projectFiles": [".svn"], "remote": false},
+        "requires": [{"program": "winc", "message": "%requires.winc%", "url": "https://winc.si/zh-cn/manual/command-line/"}]
+      },
+      {
+        "id": "diff-selected",
+        "title": "%cmd.diff-selected%",
+        "command": {"default": "python3", "windows": "python"},
+        "args": ["-I", "-B", "-X", "utf8", "${plugin:dir}/svn_ui.py", "selected-compare", "${input:changed}", "BASE"],
+        "shell": false,
+        "cwd": "${project:root}",
+        "save": "none",
+        "in": "background",
+        "output": "notify",
+        "when": {"projectFiles": [".svn"], "remote": false},
+        "requires": [{"program": "winc", "message": "%requires.winc%", "url": "https://winc.si/zh-cn/manual/command-line/"}]
+      },
+      {
+        "id": "stage-selected",
+        "title": "%cmd.stage-selected%",
+        "command": {"default": "python3", "windows": "python"},
+        "args": ["-I", "-B", "-X", "utf8", "${plugin:dir}/svn_ui.py", "selected-stage", "${input:changed}"],
+        "shell": false,
+        "cwd": "${project:root}",
+        "save": "none",
+        "in": "background",
+        "output": "notify",
+        "when": {"projectFiles": [".svn"], "remote": false}
+      },
+      {
+        "id": "unstage-selected",
+        "title": "%cmd.unstage-selected%",
+        "command": {"default": "python3", "windows": "python"},
+        "args": ["-I", "-B", "-X", "utf8", "${plugin:dir}/svn_ui.py", "selected-unstage", "${input:changed}"],
+        "shell": false,
+        "cwd": "${project:root}",
+        "save": "none",
+        "in": "background",
+        "output": "notify",
+        "when": {"projectFiles": [".svn"], "remote": false}
+      },
+      {
+        "id": "stage",
+        "title": "%cmd.stage%",
+        "command": {"default": "python3", "windows": "python"},
+        "args": ["-I", "-B", "-X", "utf8", "${plugin:dir}/svn_ui.py", "stage", "${file:path}"],
+        "shell": false,
+        "cwd": "${project:root}",
+        "save": "file",
+        "in": "background",
+        "output": "notify",
+        "when": {"projectFiles": [".svn"], "remote": false}
+      },
+      {
+        "id": "stage-all",
+        "title": "%cmd.stage-all%",
+        "command": {"default": "python3", "windows": "python"},
+        "args": ["-I", "-B", "-X", "utf8", "${plugin:dir}/svn_ui.py", "stage-all"],
+        "shell": false,
+        "cwd": "${project:root}",
+        "save": "all",
+        "in": "background",
+        "output": "notify",
+        "when": {"projectFiles": [".svn"], "remote": false}
+      },
+      {
+        "id": "unstage",
+        "title": "%cmd.unstage%",
+        "command": {"default": "python3", "windows": "python"},
+        "args": ["-I", "-B", "-X", "utf8", "${plugin:dir}/svn_ui.py", "unstage", "${file:path}"],
+        "shell": false,
+        "cwd": "${project:root}",
+        "save": "none",
+        "in": "background",
+        "output": "notify",
+        "when": {"projectFiles": [".svn"], "remote": false}
+      },
+      {
+        "id": "unstage-all",
+        "title": "%cmd.unstage-all%",
+        "command": "svn",
+        "args": ["changelist", "--remove", "--changelist", "winc-staged", "--depth", "infinity", "--", "."],
+        "shell": false,
+        "cwd": "${project:root}",
+        "save": "none",
+        "in": "background",
+        "output": "notify",
+        "when": {"projectFiles": [".svn"]}
+      },
+      {
+        "id": "preview",
+        "title": "%cmd.preview%",
+        "command": {"default": "python3", "windows": "python"},
+        "args": ["-I", "-B", "-X", "utf8", "${plugin:dir}/svn_ui.py", "preview", "${input:scope}"],
+        "shell": false,
+        "cwd": "${project:root}",
+        "save": "all",
+        "in": "background",
+        "output": {"to": "newDocument", "language": "diff"},
+        "when": {"projectFiles": [".svn"], "remote": false}
+      },
+      {
+        "id": "commit",
+        "title": "%cmd.commit%",
+        "command": {"default": "python3", "windows": "python"},
+        "args": ["-I", "-B", "-X", "utf8", "${plugin:dir}/svn_ui.py", "commit", "${input:scope}", "${input:message}"],
+        "shell": false,
+        "cwd": "${project:root}",
+        "save": "all",
+        "in": "background",
+        "output": "popup",
+        "when": {"projectFiles": [".svn"], "remote": false},
+        "confirm": "%confirm.commit%"
+      },
+      {
+        "id": "add",
+        "title": "%cmd.add%",
+        "command": "svn",
+        "args": ["add", "--parents", "--depth", "empty", "--", "${file:path}@"],
+        "shell": false,
+        "cwd": "${project:root}",
+        "save": "file",
+        "in": "background",
+        "output": "notify",
+        "when": {"projectFiles": [".svn"]}
+      },
+      {
+        "id": "delete",
+        "title": "%cmd.delete%",
+        "command": "svn",
+        "args": ["delete", "--keep-local", "--", "${file:path}@"],
+        "shell": false,
+        "cwd": "${project:root}",
+        "save": "file",
+        "in": "background",
+        "output": "notify",
+        "when": {"projectFiles": [".svn"]},
+        "confirm": "%confirm.delete%"
+      },
+      {
+        "id": "revert-selected",
+        "title": "%cmd.revert-selected%",
+        "command": {"default": "python3", "windows": "python"},
+        "args": ["-I", "-B", "-X", "utf8", "${plugin:dir}/svn_ui.py", "selected-revert", "${input:changed}"],
+        "shell": false,
+        "cwd": "${project:root}",
+        "save": "none",
+        "in": "background",
+        "output": "notify",
+        "when": {"projectFiles": [".svn"], "remote": false},
+        "confirm": "%confirm.revert-selected%"
+      },
+      {
+        "id": "revert",
+        "title": "%cmd.revert%",
+        "command": {"default": "python3", "windows": "python"},
+        "args": ["-I", "-B", "-X", "utf8", "${plugin:dir}/svn_ui.py", "revert", "${file:path}"],
+        "shell": false,
+        "cwd": "${project:root}",
+        "save": "none",
+        "in": "background",
+        "output": "notify",
+        "when": {"projectFiles": [".svn"], "remote": false},
+        "confirm": "%confirm.revert%"
+      },
+      {
+        "id": "rollback",
+        "title": "%cmd.rollback%",
+        "command": {"default": "python3", "windows": "python"},
+        "args": ["-I", "-B", "-X", "utf8", "${plugin:dir}/svn_ui.py", "rollback", "${file:path}", "${file:line}"],
+        "shell": false,
+        "cwd": "${project:root}",
+        "save": "none",
+        "in": "background",
+        "output": "replaceDocument",
+        "when": {"projectFiles": [".svn"], "remote": false},
+        "confirm": "%confirm.rollback%",
+        "stdin": "document"
+      },
+      {
+        "id": "log",
+        "title": "%cmd.log%",
+        "command": "svn",
+        "args": ["log", "--verbose", "--limit", "${setting:logLimit}", "-r", "HEAD:1", "--", "."],
+        "shell": false,
+        "cwd": "${project:root}",
+        "save": "none",
+        "in": "background",
+        "output": "newDocument",
+        "when": {"projectFiles": [".svn"]}
+      },
+      {
+        "id": "log-search",
+        "title": "%cmd.log-search%",
+        "command": "svn",
+        "args": ["log", "--verbose", "--limit", "${setting:logLimit}", "-r", "HEAD:1", "--search", "*${input:search}*", "--", "."],
+        "shell": false,
+        "cwd": "${project:root}",
+        "save": "none",
+        "in": "background",
+        "output": "newDocument",
+        "when": {"projectFiles": [".svn"]}
+      },
+      {
+        "id": "revision",
+        "title": "%cmd.revision%",
+        "command": {"default": "python3", "windows": "python"},
+        "args": ["-I", "-B", "-X", "utf8", "${plugin:dir}/svn_ui.py", "revision", "${input:revision}"],
+        "shell": false,
+        "cwd": "${project:root}",
+        "save": "none",
+        "in": "background",
+        "output": "newDocument",
+        "when": {"projectFiles": [".svn"], "remote": false}
+      },
+      {
+        "id": "revision-diff",
+        "title": "%cmd.revision-diff%",
+        "command": {"default": "python3", "windows": "python"},
+        "args": ["-I", "-B", "-X", "utf8", "${plugin:dir}/svn_ui.py", "revision-diff", "${input:revision}"],
+        "shell": false,
+        "cwd": "${project:root}",
+        "save": "none",
+        "in": "background",
+        "output": {"to": "newDocument", "language": "diff"},
+        "when": {"projectFiles": [".svn"], "remote": false}
+      },
+      {
+        "id": "history",
+        "title": "%cmd.history%",
+        "command": "svn",
+        "args": ["log", "--verbose", "--limit", "${setting:logLimit}", "--", "${file:path}@"],
+        "shell": false,
+        "cwd": "${project:root}",
+        "save": "none",
+        "in": "background",
+        "output": "newDocument",
+        "when": {"projectFiles": [".svn"]}
+      },
+      {
+        "id": "blame",
+        "title": "%cmd.blame%",
+        "command": "svn",
+        "args": ["blame", "--verbose", "--", "${file:path}@"],
+        "shell": false,
+        "cwd": "${project:root}",
+        "save": "none",
+        "in": "background",
+        "output": "newDocument",
+        "when": {"projectFiles": [".svn"]}
+      },
+      {
+        "id": "file-info",
+        "title": "%cmd.file-info%",
+        "command": "svn",
+        "args": ["info", "--", "${file:path}@"],
+        "shell": false,
+        "cwd": "${project:root}",
+        "save": "none",
+        "in": "background",
+        "output": "popup",
+        "when": {"projectFiles": [".svn"]}
+      },
+      {
+        "id": "lock",
+        "title": "%cmd.lock%",
+        "command": "svn",
+        "args": ["lock", "--", "${file:path}@"],
+        "shell": false,
+        "cwd": "${project:root}",
+        "save": "none",
+        "in": "terminal",
+        "when": {"projectFiles": [".svn"]}
+      },
+      {
+        "id": "unlock",
+        "title": "%cmd.unlock%",
+        "command": "svn",
+        "args": ["unlock", "--", "${file:path}@"],
+        "shell": false,
+        "cwd": "${project:root}",
+        "save": "none",
+        "in": "terminal",
+        "when": {"projectFiles": [".svn"]}
+      },
+      {
+        "id": "merge",
+        "title": "%cmd.merge%",
+        "command": {"default": "python3", "windows": "python"},
+        "args": ["-I", "-B", "-X", "utf8", "${plugin:dir}/svn_ui.py", "merge", "${file:path}"],
+        "shell": false,
+        "cwd": "${project:root}",
+        "save": "file",
+        "in": "background",
+        "output": "notify",
+        "when": {"projectFiles": [".svn"], "remote": false},
+        "requires": [{"program": "winc", "message": "%requires.winc%", "url": "https://winc.si/zh-cn/manual/command-line/"}]
+      },
+      {
+        "id": "resolve",
+        "title": "%cmd.resolve%",
+        "command": {"default": "python3", "windows": "python"},
+        "args": ["-I", "-B", "-X", "utf8", "${plugin:dir}/svn_ui.py", "resolve", "${file:path}"],
+        "shell": false,
+        "cwd": "${project:root}",
+        "save": "file",
+        "in": "background",
+        "output": "notify",
+        "when": {"projectFiles": [".svn"], "remote": false},
+        "confirm": "%confirm.resolve%"
+      },
+      {
+        "id": "switch",
+        "title": "%cmd.switch%",
+        "command": "svn",
+        "args": ["switch", "--accept", "postpone", "--", "${input:branch}", "."],
+        "shell": false,
+        "cwd": "${project:root}",
+        "save": "all",
+        "in": "terminal",
+        "when": {"projectFiles": [".svn"]},
+        "confirm": "%confirm.switch%"
+      },
+      {
+        "id": "create-branch",
+        "title": "%cmd.create-branch%",
+        "command": {"default": "python3", "windows": "python"},
+        "args": ["-I", "-B", "-X", "utf8", "${plugin:dir}/svn_ui.py", "branch", "${input:branch}", "${input:message}"],
+        "shell": false,
+        "cwd": "${project:root}",
+        "save": "none",
+        "in": "background",
+        "output": "popup",
+        "when": {"projectFiles": [".svn"], "remote": false},
+        "confirm": "%confirm.create-branch%"
+      },
+      {
+        "id": "merge-preview",
+        "title": "%cmd.merge-preview%",
+        "command": "svn",
+        "args": ["merge", "--dry-run", "--accept", "postpone", "--", "${input:branch}", "."],
+        "shell": false,
+        "cwd": "${project:root}",
+        "save": "none",
+        "in": "terminal",
+        "when": {"projectFiles": [".svn"]}
+      },
+      {
+        "id": "merge-branch",
+        "title": "%cmd.merge-branch%",
+        "command": "svn",
+        "args": ["merge", "--accept", "postpone", "--", "${input:branch}", "."],
+        "shell": false,
+        "cwd": "${project:root}",
+        "save": "all",
+        "in": "terminal",
+        "when": {"projectFiles": [".svn"]},
+        "confirm": "%confirm.merge-branch%"
+      }
+    ],
+    "dialogs": [
+      {
+        "id": "changes",
+        "title": "%dialog.changes%",
+        "description": "%dialog.changes.description%",
+        "fields": ["changed", {"title": "%review.title%", "label": "%review.label%", "command": "status"}],
+        "footer": {
+          "right": [
+            {"command": "open-selected", "title": "%action.open-selected%"},
+            {"command": "diff-selected", "title": "%action.diff-selected%"},
+            {"command": "revert-selected", "title": "%action.revert-selected%"},
+            {"command": "unstage-selected", "title": "%action.unstage-selected%"},
+            {"command": "stage-selected", "title": "%action.stage-selected%"}
+          ]
+        }
+      },
+      {
+        "id": "commit",
+        "title": "%dialog.commit%",
+        "description": "%dialog.commit.description%",
+        "fields": [{"title": "%review.title%", "label": "%review.label%", "command": "status"}, "scope", "message"],
+        "footer": {
+          "right": [{"command": "preview", "title": "%action.preview%"}, {"command": "commit", "title": "%action.commit%"}]
+        }
+      },
+      {
+        "id": "log",
+        "title": "%dialog.log%",
+        "description": "%dialog.log.description%",
+        "fields": ["revision"],
+        "footer": {
+          "left": {"command": "log", "title": "%action.log%"},
+          "right": [
+            {"command": "revision-diff", "title": "%action.revision-diff%"},
+            {"command": "revision", "title": "%action.revision%"}
+          ]
+        }
+      }
+    ],
+    "buttons": [
+      {
+        "command": "dialog:lizhian.svn.changes",
+        "where": "toolbar",
+        "title": "%button.changes%",
+        "icon": "winc:checklist",
+        "when": {"projectFiles": [".svn"], "remote": false}
+      },
+      {
+        "command": "compare",
+        "where": "toolbar",
+        "title": "%button.compare%",
+        "icon": "winc:diff",
+        "when": {"projectFiles": [".svn"], "remote": false}
+      },
+      {
+        "command": "dialog:lizhian.svn.commit",
+        "where": "toolbar",
+        "title": "%button.commit%",
+        "icon": "winc:git-commit",
+        "when": {"projectFiles": [".svn"], "remote": false}
+      },
+      {
+        "command": "update",
+        "where": "toolbar",
+        "title": "%button.update%",
+        "icon": "winc:download",
+        "when": {"projectFiles": [".svn"]}
+      },
+      {
+        "command": "dialog:lizhian.svn.log",
+        "where": "tabBar",
+        "title": "%button.log%",
+        "icon": "winc:history",
+        "when": {"projectFiles": [".svn"], "remote": false}
+      },
+      {
+        "command": "info",
+        "where": "statusBar",
+        "title": "%button.info%",
+        "icon": "winc:git-branch",
+        "when": {"projectFiles": [".svn"]}
+      }
+    ],
+    "menus": [
+      {
+        "command": "compare",
+        "where": ["file", "tab", "editor"],
+        "icon": "winc:diff",
+        "when": {"projectFiles": [".svn"], "remote": false}
+      },
+      {
+        "command": "history",
+        "where": ["file", "tab", "editor"],
+        "icon": "winc:history",
+        "when": {"projectFiles": [".svn"]}
+      },
+      {"command": "blame", "where": ["file", "tab", "editor"], "icon": "winc:list", "when": {"projectFiles": [".svn"]}},
+      {
+        "command": "stage",
+        "where": ["file", "tab", "editor"],
+        "icon": "winc:git-commit",
+        "when": {"projectFiles": [".svn"], "remote": false}
+      },
+      {
+        "command": "unstage",
+        "where": ["file", "tab", "editor"],
+        "icon": "winc:restart",
+        "when": {"projectFiles": [".svn"], "remote": false}
+      },
+      {
+        "command": "revert",
+        "where": ["file", "tab", "editor"],
+        "icon": "winc:warning",
+        "when": {"projectFiles": [".svn"], "remote": false}
+      },
+      {
+        "command": "merge",
+        "where": ["file", "tab", "editor"],
+        "icon": "winc:layers",
+        "when": {"projectFiles": [".svn"], "remote": false}
+      },
+      {
+        "command": "resolve",
+        "where": ["file", "tab", "editor"],
+        "icon": "winc:check",
+        "when": {"projectFiles": [".svn"], "remote": false}
+      },
+      {"command": "add", "where": ["file", "folder"], "icon": "winc:file", "when": {"projectFiles": [".svn"]}},
+      {"command": "update-file", "where": ["file", "folder"], "icon": "winc:download", "when": {"projectFiles": [".svn"]}},
+      {"command": "file-info", "where": ["file", "folder"], "icon": "winc:info", "when": {"projectFiles": [".svn"]}},
+      {
+        "command": "rollback",
+        "where": ["editor", "selection"],
+        "icon": "winc:restart",
+        "when": {"projectFiles": [".svn"], "remote": false}
+      },
+      {
+        "command": "dialog:lizhian.svn.changes",
+        "where": ["project"],
+        "icon": "winc:checklist",
+        "when": {"projectFiles": [".svn"], "remote": false},
+        "title": "%dialog.changes%"
+      },
+      {
+        "command": "dialog:lizhian.svn.commit",
+        "where": ["project"],
+        "icon": "winc:git-commit",
+        "when": {"projectFiles": [".svn"], "remote": false},
+        "title": "%dialog.commit%"
+      },
+      {"command": "update", "where": ["project"], "icon": "winc:download", "when": {"projectFiles": [".svn"]}},
+      {
+        "command": "dialog:lizhian.svn.log",
+        "where": ["project"],
+        "icon": "winc:history",
+        "when": {"projectFiles": [".svn"], "remote": false},
+        "title": "%dialog.log%"
+      },
+      {"command": "diff-all", "where": ["project"], "icon": "winc:diff", "when": {"projectFiles": [".svn"]}},
+      {"command": "switch", "where": ["project"], "icon": "winc:git-branch", "when": {"projectFiles": [".svn"]}}
+    ],
+    "keybindings": [
+      {
+        "command": "dialog:lizhian.svn.changes",
+        "key": "cmd+0",
+        "platforms": ["macos"],
+        "when": {"projectFiles": [".svn"], "remote": false, "settings": {"gitKeys": true}}
+      },
+      {
+        "command": "dialog:lizhian.svn.changes",
+        "key": "alt+0",
+        "platforms": ["windows", "linux"],
+        "when": {"projectFiles": [".svn"], "remote": false, "settings": {"gitKeys": true}}
+      },
+      {
+        "command": "dialog:lizhian.svn.log",
+        "key": "cmd+9",
+        "platforms": ["macos"],
+        "when": {"projectFiles": [".svn"], "remote": false, "settings": {"gitKeys": true}}
+      },
+      {
+        "command": "dialog:lizhian.svn.log",
+        "key": "alt+9",
+        "platforms": ["windows", "linux"],
+        "when": {"projectFiles": [".svn"], "remote": false, "settings": {"gitKeys": true}}
+      },
+      {
+        "command": "dialog:lizhian.svn.commit",
+        "key": "cmd+k",
+        "platforms": ["macos"],
+        "when": {"projectFiles": [".svn"], "remote": false, "settings": {"gitKeys": true}}
+      },
+      {
+        "command": "dialog:lizhian.svn.commit",
+        "key": "ctrl+k",
+        "platforms": ["windows", "linux"],
+        "when": {"projectFiles": [".svn"], "remote": false, "settings": {"gitKeys": true}}
+      },
+      {
+        "command": "dialog:lizhian.svn.commit",
+        "key": "cmd+shift+k",
+        "platforms": ["macos"],
+        "when": {"projectFiles": [".svn"], "remote": false, "settings": {"gitKeys": true}}
+      },
+      {
+        "command": "dialog:lizhian.svn.commit",
+        "key": "ctrl+shift+k",
+        "platforms": ["windows", "linux"],
+        "when": {"projectFiles": [".svn"], "remote": false, "settings": {"gitKeys": true}}
+      },
+      {
+        "command": "update",
+        "key": "cmd+t",
+        "platforms": ["macos"],
+        "when": {"projectFiles": [".svn"], "remote": false, "settings": {"gitKeys": true}}
+      },
+      {
+        "command": "update",
+        "key": "ctrl+t",
+        "platforms": ["windows", "linux"],
+        "when": {"projectFiles": [".svn"], "remote": false, "settings": {"gitKeys": true}}
+      },
+      {
+        "command": "rollback",
+        "key": "cmd+alt+z",
+        "platforms": ["macos"],
+        "when": {"projectFiles": [".svn"], "remote": false, "settings": {"gitKeys": true}}
+      },
+      {
+        "command": "rollback",
+        "key": "ctrl+alt+z",
+        "platforms": ["windows", "linux"],
+        "when": {"projectFiles": [".svn"], "remote": false, "settings": {"gitKeys": true}}
+      }
+    ]
+  }
+}
