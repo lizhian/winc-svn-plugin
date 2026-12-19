@@ -2,6 +2,7 @@
 import gc
 import os
 from pathlib import Path
+import subprocess
 import sys
 import time
 import tkinter as tk
@@ -11,7 +12,7 @@ from unittest.mock import patch
 from test_plugin import FILE, PLUGIN, WorkingCopyCase
 
 sys.path.insert(0, str(PLUGIN))
-from svn_panel import Panel, Tool, MOD
+from svn_panel import Panel, Tool, MOD, window_session
 import svn_ui as api
 
 
@@ -169,6 +170,33 @@ class WindowTests(WorkingCopyCase):
             self.ui.close()
         self.assertFalse(self.ui.closed)
         self.assertEqual(self.ui.draft(), "draft")
+
+    def test_winc_shortcuts_reuse_draft(self):
+        with window_session("files") as signal:
+            self.ui.signal = signal
+            self.ui.message.insert("1.0", "work in progress")
+            for command, target in [("focus-commit", self.ui.message), ("open-panel", self.files)]:
+                argv, cwd, env = self.command(command)
+                subprocess.run(argv, cwd=cwd, env=env, check=True, timeout=10)
+                self.wait(lambda: self.root.focus_get() is target)
+                self.assertEqual(self.ui.draft(), "work in progress")
+            self.ui.signal = None
+
+    def test_hover_controls_and_cancel_revert(self):
+        y = int(self.files.rh * 1.5)
+        def action(slot):
+            x = self.files.winfo_width() - self.ui.px(46 + 25*slot)
+            self.files.event_generate("<Motion>", x=x, y=y)
+            self.files.event_generate("<Button-1>", x=x, y=y)
+            self.files.event_generate("<ButtonRelease-1>", x=x, y=y)
+            self.wait()
+        action(0)
+        self.assertEqual(self.ui.data.rows[0].group, api.STAGED)
+        with patch("svn_panel.messagebox.askyesno", return_value=False) as confirm:
+            action(2)
+            confirm.assert_called_once()
+        self.assertEqual(Path(FILE).read_text(encoding="utf-8"), "edited\n")
+        self.assertEqual(self.ui.data.rows[0].group, api.STAGED)
 
 
 if __name__ == "__main__":

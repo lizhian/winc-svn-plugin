@@ -1,5 +1,5 @@
 """Working copy snapshots and explicit, file-only actions for the staging window."""
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 import os
 from pathlib import Path
 import stat
@@ -17,6 +17,7 @@ class Snapshot:
     rows: list
     files: set
     counts: dict
+    folders: set = field(default_factory=set)
 
     def can_check(self, row):
         return row.path in self.files and (
@@ -78,7 +79,7 @@ def scan(cache):
     entry = ET.fromstring(api.svn("info", "--xml", "--", ".")).find("entry")
     location = unquote(entry.findtext("relative-url", "^/")) + "  ·  r" + entry.get("revision", "?")
     rows = sorted(api.changes(), key=lambda r: (r.code == "?", r.path.casefold()))
-    files, counts, changed, keys = set(), {}, [], {}
+    files, folders, counts, changed, keys = set(), set(), {}, [], {}
     for row in rows:
         name = row.path
         try:
@@ -90,6 +91,8 @@ def scan(cache):
                 continue
             info = None
         if info and not stat.S_ISREG(info.st_mode):
+            if stat.S_ISDIR(info.st_mode):
+                folders.add(name)
             continue
         files.add(name)
         if row.code not in "MADR?" or (info and info.st_size > 2 * 1024 * 1024):
@@ -119,7 +122,17 @@ def scan(cache):
             continue
     cache.clear()
     cache.update((keys[name], counts.get(name)) for name in keys)
-    return Snapshot(location, rows, files, counts)
+    return Snapshot(location, rows, files, counts, folders)
+
+
+def add_folder(row):
+    # Let SVN enumerate the contents (and respect its ignore rules) only after
+    # the user explicitly authorizes adding this one directory.
+    name = api.local_path(row.path)
+    if (row.code != "?" or not Path(name).is_dir() or (Path(name) / ".svn").exists()
+            or next(api.changes(name), None) != row):
+        raise ValueError(text("panel.stale"))
+    api.svn("add", "--depth", "empty", "--", api.peg(name))
 
 
 def set_checked(selected, checked):

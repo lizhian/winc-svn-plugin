@@ -115,6 +115,22 @@ class PanelTests(WorkingCopyCase):
         self.assertNotIn("winc-staged", self.svn("status"))
         self.assertEqual(Path("sub/keep").read_text(), "private\n")
 
+    def test_add_only_folder_then_pick_one_child(self):
+        Path("docs @").mkdir()
+        self.write("docs @/keep.md", "not picked")
+        self.write("docs @/include.md", "include")
+        data = panel.scan({})
+        self.assertEqual(data.folders, {"docs @"})
+        panel.add_folder(data.rows[0])
+        children = panel.scan({})
+        self.assertEqual(sum(r.code == "?" for r in children.rows), 2)
+        panel.set_checked([r for r in children.rows if r.path.endswith("include.md")], True)
+        scoped = panel.staged_scope(panel.scan({}).rows)
+        self.assertEqual(scoped, [("docs @", "A"), (str(Path("docs @/include.md")), "A")])
+        panel.commit_checked(scoped, "one child only")
+        self.assertEqual(self.svn("list", "-r", "HEAD", "--", "docs @@"), "include.md\n")
+        self.assertEqual(Path("docs @/keep.md").read_bytes(), b"not picked")
+
     def test_isolated_panel_loader(self):
         self.write("tkinter.py", "raise RuntimeError('loaded working copy')\n")
         argv, cwd, env = self.command("open-panel", language="en-US")

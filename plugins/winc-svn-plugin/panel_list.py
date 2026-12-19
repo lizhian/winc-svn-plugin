@@ -3,8 +3,7 @@ from pathlib import Path
 import sys
 import tkinter as tk
 from tkinter import font
-
-from svn_ui import STAGED, text
+from svn_ui import text
 
 MAC = sys.platform == "darwin"
 MOD = "Command" if MAC else "Control"
@@ -89,7 +88,27 @@ class Tool(tk.Canvas):
             color = p["muted"]
         rounded(self, 1, 1, w-1, h-1, s(7), fill,
                 p["accent"] if self.focus_get() == self else "")
-        self.create_text(w/2, h/2, text=self.label, font=self.face, fill=color)
+        if not self.icon:
+            self.create_text(w/2, h/2, text=self.label, font=self.face, fill=color)
+            return
+        x, y = w/2, h/2
+        stroke = dict(fill=color, width=max(1.4, s(1)), capstyle="round", joinstyle="round")
+        if self.label == "history":
+            self.create_arc(x-s(6), y-s(6), x+s(6), y+s(6), start=165, extent=326,
+                            style="arc", outline=color, width=stroke["width"])
+            self.create_line(x-s(6), y-s(6), x-s(6), y-s(1), x-s(2), y-s(1), **stroke)
+            self.create_line(x, y-s(3), x, y, x+s(3), y+s(2), **stroke)
+        elif self.label == "refresh":
+            self.create_arc(x-s(6), y-s(6), x+s(6), y+s(6), start=51, extent=319,
+                            style="arc", outline=color, width=stroke["width"])
+            self.create_line(x+s(6), y-s(7), x+s(6), y-s(3), x+s(2), y-s(3), **stroke)
+        elif self.label == "fold":
+            rounded(self, x-s(6), y-s(3), x+s(6), y+s(6), s(3), "", color, stroke["width"])
+            self.create_line(x-s(4), y-s(6), x+s(4), y-s(6), **stroke)
+            self.create_line(x-s(3), y+s(1), x+s(3), y+s(1), **stroke)
+        else:
+            for dx in (-5, 0, 5):
+                self.create_oval(x+s(dx-1), y-s(1), x+s(dx+1), y+s(1), fill=color, outline="")
 
 
 def glyph(name):
@@ -118,6 +137,7 @@ class FileList(tk.Canvas):
         self.rh = max(self.s(27), ui.body.metrics("linespace") + self.s(6))
         self.items, self.groups, self.folded = [], {}, set()
         self.top, self.cursor, self.hot, self.anchor = 0, -1, -1, -1
+        self.hot_action = None
         self.selected = set()
         self.delay = self.drag = None
         self.mark = font.Font(family=ui.body.actual("family"), size=-self.s(11), weight="bold")
@@ -142,6 +162,7 @@ class FileList(tk.Canvas):
             self.bind("<" + key + ">", self.key)
         self.bind("<Shift-F10>", self.context)
         self.bind(f"<{MOD}-a>", self.select_all)
+        self.bind(f"<{MOD}-o>", self.open_current)
 
     @property
     def capacity(self):
@@ -155,7 +176,7 @@ class FileList(tk.Canvas):
             self.items.append(title)
             if title not in self.folded:
                 self.items.extend(members)
-        self.selected.intersection_update(r.path for r in self.ui.data.rows)
+        self.selected.intersection_update(r.path for r in self.items if not isinstance(r, str))
         self.cursor = next((i for i, item in enumerate(self.items)
                             if getattr(item, "path", item) == getattr(old, "path", old)),
                            min(max(0, self.cursor), len(self.items)-1))
@@ -164,7 +185,7 @@ class FileList(tk.Canvas):
 
     def scroll(self, delta):
         self.top = max(0, min(self.top + delta, len(self.items) - self.capacity))
-        self.hot = -1
+        self.hot, self.hot_action = -1, None
         self.paint()
 
     def wheel(self, event):
@@ -176,14 +197,35 @@ class FileList(tk.Canvas):
         if self.drag is not None:
             self.scroll(round((e.y - self.drag) * len(self.items) / self.winfo_height()) - self.top)
 
-    def hover(self, index):
-        if self.hot != index:
-            self.hot = index
+    def actions(self, row):
+        if isinstance(row, str) or row.path not in self.ui.data.files:
+            return []
+        result = []
+        if self.ui.data.can_check(row):
+            mark = ("−", text("action.unstage-selected")) if self.ui.checked(row) else (
+                "+", text("action.stage-selected"))
+            result.append((*mark, lambda: self.ui.toggle([row])))
+        if row.code not in "D!":
+            result.append(("↗", text("action.open-selected"), lambda: self.ui.open_file(row)))
+        if row.code not in "?~ ":
+            result.append(("↶", text("action.revert-selected"), lambda: self.ui.revert(row)))
+        return result
+
+    def hover(self, index, action=None):
+        if (self.hot, self.hot_action) != (index, action):
+            self.hot, self.hot_action = index, action
+            if not self.ui.busy:
+                title = "" if action is None else self.actions(self.items[index])[action][1]
+                self.ui.status.configure(text=title)
             self.paint()
 
     def motion(self, e):
         i = self.top + e.y // self.rh
-        self.hover(i if i < len(self.items) else -1)
+        slot = (self.winfo_width() - self.s(34) - e.x) // self.s(25)
+        if 0 <= i < len(self.items):
+            self.hover(i, slot if 0 <= slot < len(self.actions(self.items[i])) else None)
+        else:
+            self.hover(-1)
         self.configure(cursor="hand2" if self.hot >= 0 else "")
 
     def members(self, item):
@@ -196,6 +238,11 @@ class FileList(tk.Canvas):
     def select_all(self, event):
         self.selected = {r.path for r in self.items if not isinstance(r, str)}
         self.paint()
+        return "break"
+
+    def open_current(self, event):
+        if self.cursor >= 0 and not isinstance(self.items[self.cursor], str):
+            self.ui.open_file(self.items[self.cursor])
         return "break"
 
     def select(self, i, extend=False, extra=False):
@@ -230,7 +277,11 @@ class FileList(tk.Canvas):
             return
         item = self.items[index]
         self.cursor = index
-        if self.s(17) <= event.x < self.s(42):
+        slot = (self.winfo_width() - self.s(34) - event.x) // self.s(25)
+        if index == self.hot and slot == self.hot_action:
+            if not double:
+                self.actions(item)[slot][2]()
+        elif self.s(17) <= event.x < self.s(42):
             if not double:
                 self.ui.toggle(self.members(item))
         elif isinstance(item, str):
@@ -347,11 +398,20 @@ class FileList(tk.Canvas):
             self.check(y, int(ui.checked(item)), ui.data.can_check(item))
             color = {"M": "accent", "C": "minus", "!": "warn", "D": "minus", "~": "warn"}
             self.label(right, y, item.code, ui.small, color.get(item.code, "plus"), "e")
-            right = self.stats(right-s(22), y, ui.data.counts.get(item.path) or (0, 0))
+            actions = self.actions(item) if self.hot == i else []
+            if actions:
+                for slot, (symbol, _, _) in enumerate(actions):
+                    x = w-s(46)-slot*s(25)
+                    if self.hot_action == slot:
+                        rounded(self, x-s(10), y-s(10), x+s(10), y+s(10), s(5), p["selected"])
+                    self.label(x, y, symbol, ui.icon, "fg" if self.hot_action == slot else "sub", "center")
+                right = x-s(13)
+            else:
+                right = self.stats(right-s(22), y, ui.data.counts.get(item.path) or (0, 0))
             path = Path(item.path)
-            symbol, color = glyph(path) if item.path in ui.data.files else ("▸", "sub")
+            symbol, color = ("▸", "sub") if item.path in ui.data.folders else glyph(path)
             self.label(s(52), y, symbol, self.mark, color, "center")
-            name = path.name or item.path
+            name = (path.name or item.path) + ("/" if item.path in ui.data.folders else "")
             directory = str(path.parent) if path.parent != Path(".") else ""
             start = s(66)
             title = fit(ui.body, name, right-start-s(4))

@@ -168,6 +168,8 @@
   "panel.close": "Close",
   "panel.confirm": "Commit the following {count} paths directly to SVN? This uses the latest files on disk and includes required new parent folders. Save edits in Winc first.",
   "panel.discard": "Discard the commit message and close? Files will remain staged.",
-  "panel.noTk": "The staging window requires Python with Tk and a graphical desktop. Turn off “Open staging window with shortcuts” in Settings → Plugins → SVN to use Winc dialogs.",
-  "panel.incomplete": "The staging window files are incomplete. Reinstall the SVN plugin."
+  "panel.noTk": "The staging window requires Python with Tk 8.6 or later and a graphical desktop. Turn off “Open staging window with shortcuts” in Settings → Plugins → SVN to use Winc dialogs.",
+  "panel.incomplete": "The staging window files are incomplete. Reinstall the SVN plugin.",
+  "panel.folder": "Add folder without contents…",
+  "panel.folderConfirm": "Add just this directory to SVN to list its contents? No child files will be added or staged. Committing a child file later will include its required new parent directories."
 }

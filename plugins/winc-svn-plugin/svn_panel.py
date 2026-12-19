@@ -1,17 +1,59 @@
 """Standalone SVN changes and commit window, launched only on local workspaces."""
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
+import errno
 from functools import partial
+import hashlib
 import os
 from pathlib import Path
+import stat
 import subprocess
+import tempfile
 import tkinter as tk
 from tkinter import font, messagebox
 import time
 
 import svn_ui as api
 from svn_ui import STAGED, text
-from panel_data import Snapshot, commit_checked, scan, set_checked, staged_scope
+from panel_data import Snapshot, add_folder, commit_checked, scan, set_checked, staged_scope
 from panel_list import DARK, LIGHT, MAC, MOD, FileList, Tool, fit, rounded
+
+
+@contextmanager
+def window_session(focus):
+    """Lock byte 0 while the window lives. Byte 1 only requests a focus change."""
+    user = str(os.getuid()) if os.name != "nt" else "local"
+    folder = Path(tempfile.gettempdir(), "winc-svn-panel-" + user)
+    folder.mkdir(mode=0o700, exist_ok=True)
+    info = folder.lstat()
+    if not stat.S_ISDIR(info.st_mode) or (os.name != "nt" and (
+            info.st_uid != os.getuid() or info.st_mode & 0o077)):
+        raise PermissionError(str(folder))
+    key = hashlib.sha256(os.fsencode(os.path.normcase(os.getcwd()))).hexdigest()
+    path = folder / key
+    flags = os.O_RDWR | os.O_CREAT | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_BINARY", 0)
+    with os.fdopen(os.open(path, flags, 0o600), "r+b", buffering=0) as signal:
+        try:
+            if os.name == "nt":
+                import msvcrt
+                msvcrt.locking(signal.fileno(), msvcrt.LK_NBLCK, 1)
+            else:
+                import fcntl
+                fcntl.flock(signal, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError as exc:
+            if exc.errno not in (errno.EACCES, errno.EAGAIN):
+                raise
+            signal.seek(1)
+            signal.write(b"K" if focus == "commit" else b"0")
+            yield None
+            return
+        signal.seek(1)
+        signal.write(b" ")
+        yield signal
+    try:
+        path.unlink(missing_ok=True)
+    except PermissionError:
+        pass  # A newly opened window may already own the file on Windows.
 
 
 def error_message(error):
@@ -24,7 +66,7 @@ def error_message(error):
 
 
 class Panel:
-    def __init__(self, root, focus="files"):
+    def __init__(self, root, focus="files", signal=None):
         self.root = root
         self.p = p = LIGHT if os.getenv("SVN_PANEL_THEME") == "light" else DARK
         self.scale = max(1, root.winfo_fpixels("1i") / 96)
@@ -52,11 +94,12 @@ class Panel:
         self.ready = self.modal = False
         self.worker = ThreadPoolExecutor(max_workers=1)
         # winc --wait keeps temporary comparisons alive until their tabs close.
-        self.editor = ThreadPoolExecutor(max_workers=4)
+        self.editor = ThreadPoolExecutor()
         self.editing = {}
         self.result = None
         self.after_refresh = None
         self.last_scan = 0
+        self.signal, self.next_focus = signal, 0
         self.menu = tk.Menu(root, tearoff=False)
 
         bar = tk.Frame(root, bg=p["bg"])
@@ -64,11 +107,11 @@ class Panel:
         self.project = tk.Canvas(bar, bg=p["bg"], height=s(36), width=1, bd=0, highlightthickness=0)
         self.project.pack(side="left", expand=True, fill="x")
         self.project.bind("<Configure>", self.paint_project)
-        self.more = Tool(bar, self, "⋯", self.options, icon=True)
+        self.more = Tool(bar, self, "more", self.options, icon=True)
         self.more.pack(side="right")
-        Tool(bar, self, "⊟", self.fold_all, icon=True).pack(side="right", padx=s(2))
-        Tool(bar, self, "↻", self.refresh, icon=True).pack(side="right", padx=s(3))
-        Tool(bar, self, "◷", self.history, icon=True).pack(side="right")
+        Tool(bar, self, "fold", self.fold_all, icon=True).pack(side="right", padx=s(2))
+        Tool(bar, self, "refresh", self.refresh, icon=True).pack(side="right", padx=s(3))
+        Tool(bar, self, "history", self.history, icon=True).pack(side="right")
         self.location = tk.Canvas(root, bg=p["bg"], height=s(31), bd=0, highlightthickness=0)
         self.location.pack(fill="x", padx=s(14))
         self.location.bind("<Configure>", self.paint_location)
@@ -186,6 +229,17 @@ class Panel:
         if self.closed:
             return
         self.poll_id = None
+        if self.signal and not self.modal and time.monotonic() >= self.next_focus:
+            self.next_focus = time.monotonic() + .2
+            self.signal.seek(1)
+            request = self.signal.read(1)
+            if request in (b"K", b"0"):
+                self.signal.seek(1)
+                self.signal.write(b" ")
+                self.root.deiconify()
+                self.root.lift()
+                (self.message if request == b"K" else self.files).focus_force()
+                self.refresh(True)
         if self.result and self.result[0].done():
             future, done = self.result
             self.result = None
@@ -329,10 +383,22 @@ class Panel:
             self.editing[key] = self.editor.submit(api.main, action, row.path, *args)
 
     def compare(self, row):
-        self.edit(row, "compare", "BASE")
+        if row.path in self.data.folders and row.code == "?":
+            self.expand_folder(row)
+        else:
+            self.edit(row, "compare", "BASE")
 
     def open_file(self, row):
-        self.edit(row, "open")
+        if row.path in self.data.folders and row.code == "?":
+            self.expand_folder(row)
+        else:
+            self.edit(row, "open")
+
+    def expand_folder(self, row):
+        if self.defer(lambda: self.expand_folder(row)) or row not in self.data.rows:
+            return
+        if self.ask(text("panel.folderConfirm"), [row.path]):
+            self.start(partial(add_folder, row), self.changed, text("panel.saving"), lock=True)
 
     def context(self, item, members, x, y):
         menu = self.menu
@@ -341,6 +407,8 @@ class Panel:
             menu.add_command(label=text("action.stage-selected"), command=lambda: self.toggle(members, True))
             menu.add_command(label=text("action.unstage-selected"), command=lambda: self.toggle(members, False))
         if not isinstance(item, str):
+            if item.path in self.data.folders and item.code == "?":
+                menu.add_command(label=text("panel.folder"), command=lambda: self.expand_folder(item))
             if item.path in self.data.files:
                 menu.add_command(label=text("action.diff-selected"), command=lambda: self.compare(item))
                 if item.code not in "D!":
@@ -477,9 +545,12 @@ def launch(focus="files"):
     # Apple's obsolete Tk 8.5 can abort the interpreter inside Tk_Init.
     if tk.TkVersion < 8.6:
         raise ValueError(text("panel.noTk"))
-    try:
-        root = tk.Tk()
-    except tk.TclError as exc:
-        raise ValueError(text("panel.noTk") + "\n" + str(exc)) from None
-    Panel(root, focus)
-    root.mainloop()
+    with window_session(focus) as signal:
+        if signal is None:
+            return
+        try:
+            root = tk.Tk()
+        except tk.TclError as exc:
+            raise ValueError(text("panel.noTk") + "\n" + str(exc)) from None
+        Panel(root, focus, signal)
+        root.mainloop()
