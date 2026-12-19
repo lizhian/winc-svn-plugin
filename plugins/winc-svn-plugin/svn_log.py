@@ -7,6 +7,7 @@ from pathlib import Path
 from threading import Event
 import tkinter as tk
 from tkinter import ttk, messagebox
+from urllib.parse import unquote
 
 import svn_ui as api
 from svn_ui import text
@@ -38,6 +39,7 @@ class LogWindow(Window):
         self.signal, self.next_focus = signal, 0
         self.session = None
         self.target = target
+        self.file_indices = {}
         self.limit = int(os.getenv("SVN_PANEL_LOG_LIMIT", "50"))
         self.entries, self.shown = [], {}
         self.query, self.more = "", False
@@ -261,9 +263,29 @@ class LogWindow(Window):
             self.fetch(self.query, self.entries[-1].revision)
 
     def fetch(self, query, before=None):
+        target, limit, cancelled = self.target, self.limit, self.cancelled
+
+        def read():
+            rows, more = api.read_log(target, limit, query, before, cancelled=cancelled)
+            path = None
+            if target != "." and rows:
+                url = api.svn("info", "--show-item", "relative-url", "--", api.peg(target), report=False)
+                path = unquote(url.decode().strip().removeprefix("^"))
+            return rows, more, path
+
         def loaded(result):
-            records, self.more = result
+            records, self.more, path = result
             self.entries = self.entries + records if before else records
+            # A verbose file log includes every other path committed alongside
+            # the file. Keep the requested file selected, including across moves.
+            self.file_indices.clear()
+            if path:
+                for entry in self.entries:
+                    for index, change in enumerate(entry.paths):
+                        if change.path == path:
+                            self.file_indices[entry.revision] = index
+                            path = change.source or path
+                            break
             self.query = query
             if query and not self.term.get().strip():
                 self.pending_search = ""
@@ -275,7 +297,7 @@ class LogWindow(Window):
                         self.commits.see(key)
                         break
         self.cancelled.clear()
-        self.run(partial(api.read_log, self.target, self.limit, query, before, cancelled=self.cancelled), loaded)
+        self.run(read, loaded)
 
     def run(self, task, done):
         self.job = self.worker.submit(task), done
@@ -361,8 +383,10 @@ class LogWindow(Window):
             self.paths.column("path", minwidth=width)
             self.paths.xview_moveto(0)
             if entry.paths:
-                self.paths.selection_set("0")
-                self.paths.focus("0")
+                key = str(self.file_indices.get(entry.revision, 0))
+                self.paths.selection_set(key)
+                self.paths.focus(key)
+                self.paths.see(key)
         self.message.configure(state="disabled")
         self.buttons()
 
