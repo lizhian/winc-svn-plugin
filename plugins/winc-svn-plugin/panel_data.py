@@ -100,10 +100,8 @@ def scan(cache):
             changed.append(name)
     for batch in api.batches(changed):
         try:
-            # Unlike status, diff takes literal paths without an empty peg suffix.
-            patch = api.svn("diff", "--internal-diff", "--ignore-properties", "--depth",
-                            "empty", "--", *("./" + name for name in batch))
-            counts.update(patch_counts(patch))
+            for patch in api.file_diffs(batch, "--ignore-properties"):
+                counts.update(patch_counts(patch))
         except subprocess.CalledProcessError:
             # Statistics are optional, e.g. a native client can reject a path.
             continue

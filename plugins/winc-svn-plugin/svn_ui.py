@@ -237,6 +237,21 @@ def batches(names):
         yield batch
 
 
+def file_diffs(names, *options):
+    args = ("diff", "--internal-diff", "--depth", "empty", *options)
+    regular = []
+    for name in names:
+        # The Windows CLI trims trailing spaces/dots from the part before
+        # the last @ in a positional diff path. --old/--new accept proper pegs.
+        if os.name == "nt" and "@" in name and name.rsplit("@", 1)[0].endswith((" ", ".")):
+            target = peg(name)
+            yield svn(*args, "--old=" + target + "BASE", "--new=" + target)
+        else:
+            regular.append("./" + name)
+    for batch in batches(regular):
+        yield svn(*args, "--", *batch)
+
+
 def commit(scope, message):
     return commit_files(commit_targets(scope), message)
 
@@ -410,8 +425,7 @@ def main(action, *args):
         return commit(*args)
     if action == "preview":
         names = commit_targets(*args)
-        return b"".join(svn("diff", "--internal-diff", "--depth", "empty",
-                            "--", *("./" + n for n in batch)) for batch in batches(names))
+        return b"".join(file_diffs(names))
     if action == "stage-all":
         return stage()
     if action.startswith("selected-"):
