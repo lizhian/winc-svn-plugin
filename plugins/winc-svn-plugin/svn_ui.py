@@ -64,11 +64,11 @@ def winc(*args):
     subprocess.run([executable("winc"), *args], check=True)
 
 
-def svn(*args, data=None, cwd=None):
+def svn(*args, data=None, cwd=None, report=True):
     result = subprocess.run([executable("svn"), "--non-interactive", *args],
                             input=data, cwd=cwd, capture_output=True,
                             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
-    if result.stderr:
+    if result.stderr and report:
         if b"E721113" in result.stderr:
             print(text("script.windowsEncoding"), file=sys.stderr, flush=True)
         sys.stderr.buffer.write(result.stderr)
@@ -166,13 +166,21 @@ def read_log(target, limit, query="", before=None, verbose=True, cancelled=None)
             before = page[-1].revision
         return matches[:limit], len(matches) > limit
     exact = re.fullmatch(r"[rR]([1-9][0-9]*)", query)
-    revs = exact[1] if exact else f"{before - 1 if before else 'HEAD'}:1"
+    # A newly created repository has HEAD == 0, and no revision 1 yet.
+    revs = exact[1] if exact else f"{before - 1 if before else 'HEAD'}:0"
     flags = ["--verbose"] if verbose else []
     if query and not exact:
         flags += ["--search", "*" + query + "*"]
     path = "." if target == "." else peg(target)
-    tree = ET.fromstring(svn("log", "--xml", *flags, "-r", revs, "--limit", str(limit + 1),
-                             "--", path))
+    try:
+        data = svn("log", "--xml", *flags, "-r", revs, "--limit", str(limit + 1), "--", path,
+                   report=not verbose)  # The GUI shows errors from CalledProcessError.stderr.
+    except subprocess.CalledProcessError as error:
+        # The revision may be beyond HEAD or predate the selected file.
+        if exact and (b"E160006" in error.stderr or b"E195012" in error.stderr):
+            return [], False
+        raise
+    tree = ET.fromstring(data)
     entries = []
     for entry in tree.findall("logentry"):
         date = entry.findtext("date")
@@ -199,7 +207,7 @@ def log_diff(revision, change=None):
             raise ValueError(text("script.invalidLogPath"))
         peg_revision = revision - 1 if change.action == "D" else revision
         target = "^" + quote(change.path) + "@" + str(peg_revision)
-    return svn("diff", "--internal-diff", "--change", str(revision), "--", target)
+    return svn("diff", "--internal-diff", "--change", str(revision), "--", target, report=False)
 
 
 def show_revision(revision, diff):

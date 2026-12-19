@@ -85,7 +85,7 @@ class LogWindow(Window):
                                     sashrelief="flat", opaqueresize=True)
         self.split.pack(expand=True, fill="both")
         upper = tk.Frame(self.split, bg=p["bg"])
-        self.split.add(upper, minsize=s(126), height=round(h*.55), stretch="always")
+        self.split.add(upper, minsize=s(126), height=round(h*.53), stretch="always")
         paging = tk.Frame(upper, bg=p["bg"])
         paging.pack(side="bottom", fill="x", padx=s(13), pady=s(5))
         self.older = Tool(paging, self, text("log.older"), self.next_page)
@@ -103,7 +103,7 @@ class LogWindow(Window):
 
         details = tk.PanedWindow(self.split, orient="horizontal", bg=p["hover"], bd=0,
                                  sashwidth=s(5), sashrelief="flat", opaqueresize=True)
-        self.split.add(details, minsize=s(145), height=round(h*.36), stretch="always")
+        self.split.add(details, minsize=s(145), height=round(h*.38), stretch="always")
         left = tk.Frame(details, bg=p["bg"], padx=s(15), pady=s(10))
         right = tk.Frame(details, bg=p["bg"], padx=s(10), pady=s(10))
         details.add(left, width=round(w*.46), minsize=s(240), stretch="always")
@@ -236,8 +236,10 @@ class LogWindow(Window):
         query = self.term.get().strip()
         if self.term.get():
             self.placeholder.place_forget()
+            self.clear_button.configure(text="×", cursor="hand2")
         else:
             self.placeholder.place(x=1, rely=.5, anchor="w")
+            self.clear_button.configure(text=" ", cursor="")
         if not query and self.query:
             self.search()
         else:
@@ -266,6 +268,12 @@ class LogWindow(Window):
             if query and not self.term.get().strip():
                 self.pending_search = ""
             self.display()
+            if before:
+                for record in records:
+                    key = "r" + str(record.revision)
+                    if key in self.shown:
+                        self.commits.see(key)
+                        break
         self.cancelled.clear()
         self.run(partial(api.read_log, self.target, self.limit, query, before, cancelled=self.cancelled), loaded)
 
@@ -280,6 +288,7 @@ class LogWindow(Window):
         request = self.request()
         if request:
             self.show(request == b"K")
+            self.refresh()
         if self.job and self.job[0].done():
             future, done = self.job
             self.job = None

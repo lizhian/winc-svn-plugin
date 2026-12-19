@@ -946,6 +946,12 @@
         "icon": "winc:history",
         "when": {"projectFiles": [".svn"], "settings": {"panelShortcuts": false}}
       },
+      {
+        "command": "history-text",
+        "where": ["file", "tab", "editor"],
+        "icon": "winc:history",
+        "when": {"projectFiles": [".svn"], "remote": true, "settings": {"panelShortcuts": true}}
+      },
       {"command": "blame", "where": ["file", "tab", "editor"], "icon": "winc:list", "when": {"projectFiles": [".svn"]}},
       {
         "command": "stage",

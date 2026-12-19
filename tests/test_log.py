@@ -1,6 +1,7 @@
 """Read repository history using real revisions, including moves and deletes."""
 import os
 from pathlib import Path
+import subprocess
 import sys
 from unittest.mock import patch
 
@@ -19,6 +20,18 @@ class LogTests(WorkingCopyCase):
         environment = patch.dict(os.environ, self.env)
         environment.start()
         self.addCleanup(environment.stop)
+
+    def test_empty_repository_and_absent_revision(self):
+        repo = self.base / "empty-repo"
+        self.run_tool(["svnadmin", "create", repo])
+        self.svn("checkout", repo.as_uri(), "empty-wc", cwd=self.base)
+        os.chdir(self.base / "empty-wc")
+        self.assertEqual(api.read_log(".", 50), ([], False))
+        self.assertEqual(api.read_log(".", 50, "r999"), ([], False))
+        with patch.object(api, "svn", side_effect=subprocess.CalledProcessError(
+                1, "svn log", stderr=b"svn: E170001: authentication failed")):
+            with self.assertRaises(subprocess.CalledProcessError):
+                api.read_log(".", 50, "r999")
 
     def test_paging_search_and_changed_paths(self):
         self.write(FILE, "changed lines\n")
