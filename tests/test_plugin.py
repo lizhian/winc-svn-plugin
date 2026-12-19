@@ -81,7 +81,8 @@ class WorkingCopyTests(unittest.TestCase):
         self.run_tool(["svnadmin", "create", self.repo], cwd=self.base)
         self.url = self.repo.as_uri()
         self.svn("mkdir", "-m", "init", self.url + "/trunk", self.url + "/branches", cwd=self.base)
-        self.svn("checkout", self.url + "/trunk", self.wc, cwd=self.base)
+        self.svn("checkout", self.url + "/trunk", self.wc.name, cwd=self.base)
+        self.assertTrue((self.wc / ".svn").is_dir(), list(self.base.iterdir()))
         self.write(FILE, "一\n二\n三\n四\n")
         self.write("other.txt", "base\n")
         self.svn("add", "--", FILE + "@", "other.txt")
@@ -272,7 +273,7 @@ class WorkingCopyTests(unittest.TestCase):
 
     def test_conflict_and_resolution(self):
         other = self.base / "second"
-        self.svn("checkout", self.url + "/trunk", other)
+        self.svn("checkout", self.url + "/trunk", other.name, cwd=self.base)
         (other / FILE).write_bytes(b"incoming\n")
         self.svn("commit", "-m", "remote", cwd=other)
         self.write(FILE, "mine\n")
