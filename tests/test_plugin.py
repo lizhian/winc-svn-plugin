@@ -3,17 +3,19 @@ import json
 import os
 from pathlib import Path
 import re
+import runpy
 import subprocess
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
 PLUGIN = Path(__file__).resolve().parents[1] / "plugins" / "winc-svn-plugin"
 MANIFEST = json.loads((PLUGIN / "plugin.json").read_text(encoding="utf-8"))
 UI = MANIFEST["contributes"]
 COMMANDS = {item["id"]: item for item in UI["commands"]}
 INPUTS = {item["key"]: item for item in UI["inputs"]}
-FILE = "-测试 文档@3.txt"
+FILE = "-test file@3.txt" if os.name == "nt" else "-测试 文档@3.txt"
 
 
 class ManifestTests(unittest.TestCase):
@@ -72,7 +74,7 @@ class WorkingCopyTests(unittest.TestCase):
         temporary = tempfile.TemporaryDirectory(prefix="winc svn @ ")
         self.addCleanup(temporary.cleanup)
         self.base = Path(temporary.name).resolve()
-        self.wc = self.base / "工作副本"
+        self.wc = self.base / ("work copy" if os.name == "nt" else "工作副本")
         self.repo = self.base / "repo"
         self.env = dict(os.environ, HOME=str(self.base),
                         LC_ALL="en_US.UTF-8" if sys.platform == "darwin" else "C.UTF-8")
@@ -92,7 +94,12 @@ class WorkingCopyTests(unittest.TestCase):
             self.assertEqual(result.returncode, 0, (argv, result.stderr.decode(errors="replace")))
         else:
             self.assertNotEqual(result.returncode, 0, argv)
-        return (result.stdout if ok else result.stderr).decode("utf-8")
+        output = (result.stdout if ok else result.stderr).decode("utf-8")
+        # Preserve exact editor buffer bytes and file contents. SVN's own
+        # command-line messages use the host line separator.
+        if os.name == "nt" and "rollback" not in argv and "cat" not in argv:
+            output = output.replace("\r\n", "\n")
+        return output
 
     def svn(self, *args, **kw):
         return self.run_tool(["svn", "--non-interactive", *args], **kw)
@@ -127,7 +134,7 @@ class WorkingCopyTests(unittest.TestCase):
         self.assertNotIn("private", patch)
         message = "-m 修复 '引号' $(touch NO) & $HOME"
         self.invoke("commit", scope="staged", message=message)
-        self.assertIn(message, self.invoke("log"))
+        self.assertIn(message, self.invoke("?revision"))
         self.assertFalse((self.wc / "NO").exists())
         self.assertEqual(self.svn("cat", "-r", "HEAD", "--", FILE + "@"), "changed\n")
         self.assertEqual(self.svn("cat", "-r", "HEAD", "other.txt"), "base\n")
@@ -183,7 +190,7 @@ class WorkingCopyTests(unittest.TestCase):
         self.svn("propset", "custom", "value", "--", FILE + "@")
         self.assertIn("custom", self.invoke("preview", scope="./" + FILE))
         self.invoke("commit", scope="./" + FILE, message="property")
-        self.assertIn("dir/other", self.invoke("status"))
+        self.assertIn(str(Path("dir/other")), self.invoke("status"))
 
     def test_missing_file_must_be_explicitly_staged_or_restored(self):
         target = "./" + FILE
@@ -219,6 +226,15 @@ class WorkingCopyTests(unittest.TestCase):
         self.invoke("check-updates")
         self.invoke("lock")
         self.invoke("unlock")
+
+    def test_unicode_path_in_status_and_open(self):
+        name = "中文 & 100% @2.txt"
+        self.write(name, "内容\n")
+        value = "./中文 & 100%25 @2.txt"
+        self.assertIn(value + "\t", self.invoke("?changed"))
+        call = self.record_winc("open-selected", changed=value)
+        self.assertEqual(call["argv"], [str(self.wc / name)])
+        self.assertEqual(call["contents"], ["内容\n"])
 
     def test_log_and_diff(self):
         self.write(FILE, "一\nnew\n")
@@ -257,18 +273,15 @@ class WorkingCopyTests(unittest.TestCase):
     def test_conflict_and_resolution(self):
         other = self.base / "second"
         self.svn("checkout", self.url + "/trunk", other)
-        (other / FILE).write_text("incoming\n", encoding="utf-8")
+        (other / FILE).write_bytes(b"incoming\n")
         self.svn("commit", "-m", "remote", cwd=other)
         self.write(FILE, "mine\n")
         self.invoke("update")
         self.assertIn("<<<<<<<", (self.wc / FILE).read_text(encoding="utf-8"))
-        if os.name != "nt":
-            self.record_winc()
-            self.invoke("merge")
-            view = json.loads((self.base / "call.json").read_text())
-            self.assertEqual(view["argv"][0], "--merge")
-            self.assertEqual(view["argv"][-1], str(self.wc / FILE))
-            self.assertEqual(view["contents"][:3], ["mine\n", "incoming\n", "一\n二\n三\n四\n"])
+        view = self.record_winc("merge")
+        self.assertEqual(view["argv"][0], "--merge")
+        self.assertEqual(view["argv"][-1], str(self.wc / FILE))
+        self.assertEqual(view["contents"][:3], ["mine\n", "incoming\n", "一\n二\n三\n四\n"])
         self.invoke("commit", scope="all", message="conflict", ok=False)
         self.invoke("resolve", ok=False)
         self.write(FILE, "merged\n")
@@ -296,41 +309,44 @@ class WorkingCopyTests(unittest.TestCase):
         self.assertEqual((self.wc / "other.txt").read_bytes(), b"feature\n")
         self.assertIn("other.txt", self.invoke("status"))
 
-    def record_winc(self):
-        # Read temp files while they exist. Never open a user's editor in a unit test.
-        recorder = self.base / "winc"
-        recorder.write_text("""#!/usr/bin/env python3
-import json, sys
-from pathlib import Path
-args = [arg for arg in sys.argv[1:] if not arg.startswith('--')]
-Path(__file__).with_name('call.json').write_text(json.dumps({
-    'argv': sys.argv[1:],
-    'contents': [Path(path).read_text(encoding='utf-8') for path in args]
-}))
-""", encoding="utf-8")
-        recorder.chmod(0o700)
-        self.env["PATH"] = str(self.base) + os.pathsep + self.env["PATH"]
+    def record_winc(self, key, **inputs):
+        # Only replace the GUI call. Inspect the actual SVN data before the
+        # helper removes its temporary files, including on Windows.
+        main = runpy.run_path(str(PLUGIN / "svn_ui.py"))["main"]
+        call = {}
 
-    @unittest.skipIf(os.name == "nt", "The temporary Winc recorder uses a POSIX shebang")
+        def record(*args):
+            call["argv"] = list(args)
+            call["contents"] = [Path(p).read_text(encoding="utf-8") for p in args if not p.startswith("--")]
+
+        args = COMMANDS[key]["args"]
+        values = {"${file:path}": str(self.wc / FILE), **{"${input:" + k + "}": str(v) for k, v in inputs.items()}}
+        start = args.index("${plugin:dir}/svn_ui.py") + 1
+        previous = Path.cwd()
+        try:
+            os.chdir(self.wc)
+            with patch.dict(main.__globals__, winc=record), patch.dict(os.environ, self.env):
+                main(*(values.get(arg, arg) for arg in args[start:]))
+        finally:
+            os.chdir(previous)
+        return call
+
     def test_native_diff_and_open(self):
-        self.record_winc()
         self.write(FILE, "changed\n")
         for key, inputs in [
             ("compare", {}), ("compare-prev", {}), ("compare-revision", {"number": 2}),
             ("diff-selected", {"changed": "./" + FILE}),
         ]:
-            self.invoke(key, **inputs)
-            call = json.loads((self.base / "call.json").read_text())
+            call = self.record_winc(key, **inputs)
             self.assertEqual(call["argv"][:2], ["--wait", "--diff"])
             self.assertEqual(call["contents"], ["一\n二\n三\n四\n", "changed\n"])
             self.assertFalse(Path(call["argv"][2]).exists())
-        self.invoke("open-selected", changed="./" + FILE)
-        self.assertEqual(json.loads((self.base / "call.json").read_text())["argv"], [str(self.wc / FILE)])
+        call = self.record_winc("open-selected", changed="./" + FILE)
+        self.assertEqual(call["argv"], [str(self.wc / FILE)])
         self.write("%20 @.txt", "new contents\n")
         choice = "./%2520 @.txt"
         self.assertIn(choice + "\t", self.invoke("?changed"))
-        self.invoke("diff-selected", changed=choice)
-        self.assertEqual(json.loads((self.base / "call.json").read_text())["contents"], ["", "new contents\n"])
+        self.assertEqual(self.record_winc("diff-selected", changed=choice)["contents"], ["", "new contents\n"])
 
 
 if __name__ == "__main__":

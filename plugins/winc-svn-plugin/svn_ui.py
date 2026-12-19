@@ -44,9 +44,9 @@ def winc(*args):
     subprocess.run([executable("winc"), *args], check=True)
 
 
-def svn(*args, data=None):
+def svn(*args, data=None, cwd=None):
     return subprocess.run([executable("svn"), "--non-interactive", *args], input=data,
-                          stdout=subprocess.PIPE, check=True).stdout
+                          cwd=cwd, stdout=subprocess.PIPE, check=True).stdout
 
 
 def local_path(name):
@@ -284,9 +284,10 @@ def checkout(url, parent, name):
         raise ValueError("请填写一个新的目录名称。")
     dest = Path(parent).resolve() / name
     dest.mkdir()
-    # The checkout destination is a literal path, not a peg revision.
+    # Windows SVN converts command arguments to its ANSI code page. Passing the
+    # destination as the working directory keeps Unicode paths out of argv.
     try:
-        svn("checkout", "--quiet", "--", url + "@", str(dest))
+        svn("checkout", "--quiet", "--", url + "@", ".", cwd=dest)
     except subprocess.CalledProcessError:
         # Only remove a directory we created and only if it is still empty.
         try:
