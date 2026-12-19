@@ -1,0 +1,164 @@
+"""Exercise actual Tk widgets with a disposable SVN working copy and no remote account."""
+import os
+from pathlib import Path
+import sys
+import time
+import tkinter as tk
+import unittest
+from unittest.mock import patch
+
+from test_plugin import FILE, PLUGIN, WorkingCopyCase
+
+sys.path.insert(0, str(PLUGIN))
+from svn_panel import Panel, Tool, MOD
+import svn_ui as api
+
+
+class WindowTests(WorkingCopyCase):
+    def setUp(self):
+        super().setUp()
+        previous = Path.cwd()
+        os.chdir(self.wc)
+        self.addCleanup(os.chdir, previous)
+        self.write(FILE, "edited\n")
+        self.write("other.txt", "also edited\n")
+        self.write("untracked.txt", "untracked\n")
+        self.errors = []
+        alerts = patch("svn_panel.messagebox.showerror", side_effect=lambda title, msg, **kw: self.errors.append(msg))
+        alerts.start()
+        self.addCleanup(alerts.stop)
+        self.root = tk.Tk()
+        self.root.report_callback_exception = lambda kind, err, tb: self.errors.append(repr(err))
+        self.ui = Panel(self.root)
+        self.addCleanup(self.cleanup_window)
+        self.files = self.ui.files
+        self.wait()
+        self.files.focus_force()
+        self.root.update()
+
+    def cleanup_window(self):
+        if not self.ui.closed:
+            self.ui.worker.shutdown(wait=True)
+            self.ui.editor.shutdown(wait=True)
+            self.root.destroy()
+        self.assertEqual(self.errors, [])
+
+    def wait(self, extra=lambda: True):
+        deadline = time.monotonic() + 20
+        while True:
+            self.root.update()
+            if self.errors:
+                self.fail(self.errors)
+            if not self.ui.busy and not self.ui.desired and not self.ui.editing and extra():
+                return
+            if time.monotonic() > deadline:
+                self.fail("Timed out waiting for the window to finish the SVN operation")
+            time.sleep(.015)
+
+    def click(self, index, x=29, state=0):
+        y = int((index - self.files.top + .5) * self.files.rh)
+        self.files.event_generate("<ButtonPress-1>", x=self.ui.px(x), y=y, state=state)
+        self.files.event_generate("<ButtonRelease-1>", x=self.ui.px(x), y=y, state=state)
+        self.root.update()
+
+    def dialog(self):
+        return next(c for c in self.root.winfo_children() if isinstance(c, tk.Toplevel))
+
+    def test_group_keyboard_and_refresh(self):
+        self.assertEqual(len(self.files.items), 5)
+        self.click(0, 9)
+        self.assertEqual(len(self.files.items), 3)
+        self.files.event_generate("<Right>")
+        self.root.update()
+        self.assertEqual(len(self.files.items), 5)
+        self.click(1)
+        self.click(2)
+        self.wait()
+        self.assertEqual(sum(r.group == api.STAGED for r in self.ui.data.rows), 2)
+        self.click(0)
+        self.wait()
+        self.assertNotIn("winc-staged", self.svn("status"))
+        self.files.event_generate("<Down>")
+        self.files.event_generate("<space>")
+        self.wait()
+        self.assertEqual(sum(r.group == api.STAGED for r in self.ui.data.rows), 1)
+        self.ui.message.insert("1.0", "preserve me")
+        self.write("another.txt", "saved")
+        self.root.event_generate("<F5>")
+        self.wait(lambda: len(self.ui.data.rows) == 4)
+        self.assertEqual(self.ui.draft(), "preserve me")
+        self.assertTrue(self.ui.commit_button.enabled)
+
+    def test_preview_cancel_and_commit(self):
+        self.click(1)
+        self.wait()
+        self.assertFalse(self.ui.commit_button.enabled)
+        self.ui.message.insert("1.0", "First line\n\n说明")
+        self.ui.message.focus_force()
+        self.root.update()
+        self.assertTrue(self.ui.commit_button.enabled)
+        self.ui.preview()
+        self.wait()
+        preview = self.dialog()
+        body = next(c for c in preview.winfo_children() if isinstance(c, tk.Text))
+        self.assertIn("+edited", body.get("1.0", "end"))
+        self.assertNotIn("+also edited", body.get("1.0", "end"))
+        preview.destroy()
+        self.wait()
+        self.ui.message.focus_force()
+        self.root.update()
+        self.ui.message.event_generate(f"<{MOD}-Return>")
+        self.root.update()
+        self.dialog().destroy()
+        self.wait()
+        self.assertEqual(self.ui.draft(), "First line\n\n说明")
+        self.assertEqual(self.svn("cat", "-r", "HEAD", "--", FILE + "@"), "一\n二\n三\n四\n")
+        self.ui.confirm_commit()
+        self.root.update()
+        dialog = self.dialog()
+        ok = next(b for f in dialog.winfo_children() for b in f.winfo_children()
+                  if isinstance(b, Tool) and b.primary)
+        with patch("svn_panel.messagebox.showinfo") as success:
+            ok.focus_force()
+            self.root.update()
+            ok.event_generate("<space>")
+            self.wait()
+            success.assert_called_once()
+        self.assertEqual(self.ui.draft(), "")
+        self.assertEqual(self.svn("cat", "-r", "HEAD", "--", FILE + "@"), "edited\n")
+        self.assertEqual(self.svn("cat", "-r", "HEAD", "other.txt"), "base\n")
+        self.assertIn("untracked.txt", self.svn("status"))
+
+    def test_multiselect_diff_and_open(self):
+        seen = []
+        with patch.object(api, "winc", side_effect=lambda *args: seen.append(args)):
+            self.click(1, 111)
+            self.wait(lambda: bool(seen))
+            self.assertEqual(seen[0][:2], ("--wait", "--diff"))
+            self.click(2, 110, state=1)
+            self.assertEqual(len(self.files.selected), 2)
+            self.files.event_generate("<space>")
+            self.wait()
+            self.assertEqual(sum(r.group == api.STAGED for r in self.ui.data.rows), 2)
+            self.click(1, 111)
+            self.click(1, 111)
+            self.wait(lambda: len(seen) > 1)
+            self.assertEqual(seen[-1], (str(self.wc / FILE),))
+
+    def test_new_file_with_draft_and_rapid_toggles(self):
+        self.ui.message.insert("1.0", "draft")
+        self.ui.toggle([self.files.items[1]])
+        self.ui.toggle([self.files.items[1]])
+        self.wait()
+        self.assertNotIn("winc-staged", self.svn("status"))
+        self.click(4)
+        self.wait()
+        self.assertEqual([r.path for r in self.ui.data.rows if r.group == api.STAGED], ["untracked.txt"])
+        with patch("svn_panel.messagebox.askyesno", return_value=False):
+            self.ui.close()
+        self.assertFalse(self.ui.closed)
+        self.assertEqual(self.ui.draft(), "draft")
+
+
+if __name__ == "__main__":
+    unittest.main()

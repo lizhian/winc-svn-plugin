@@ -28,11 +28,13 @@ class ManifestTests(unittest.TestCase):
         self.assertEqual(len(COMMANDS), len(UI["commands"]))
         refs = set(re.findall(r"%([a-zA-Z0-9_.-]+)%", json.dumps(MANIFEST)))
         placeholders = {}
-        for call in ast.walk(ast.parse(SCRIPT.read_text(encoding="utf-8"))):
-            if isinstance(call, ast.Call) and isinstance(call.func, ast.Name) and call.func.id == "text":
-                key = call.args[0].value
-                refs.add(key)
-                placeholders[key] = {arg.arg for arg in call.keywords}
+        for script in PLUGIN.glob("*.py"):
+            for call in ast.walk(ast.parse(script.read_text(encoding="utf-8"))):
+                if isinstance(call, ast.Call) and isinstance(call.func, ast.Name) and call.func.id == "text":
+                    key = call.args[0].value
+                    refs.add(key)
+                    fields = {arg.arg for arg in call.keywords}
+                    self.assertEqual(placeholders.setdefault(key, fields), fields, key)
         for language in ["zh-CN", "en-US"]:
             strings = json.loads((PLUGIN / "locales" / (language + ".json")).read_text(encoding="utf-8"))
             self.assertEqual(refs, set(strings))
@@ -74,11 +76,16 @@ class ManifestTests(unittest.TestCase):
 
     def test_keys_and_safety(self):
         for platform, k, alt in [("macos", "cmd", "cmd"), ("windows", "ctrl", "alt"), ("linux", "ctrl", "alt")]:
-            keys = {b["key"]: b["command"] for b in UI["keybindings"] if platform in b["platforms"]}
             prefix = "dialog:" + MANIFEST["id"] + "."
-            self.assertEqual(keys[alt + "+0"], prefix + "changes")
+            for panel in (True, False):
+                active = [b for b in UI["keybindings"] if platform in b["platforms"]
+                          and b["when"]["settings"].get("panelShortcuts", panel) == panel]
+                keys = {b["key"]: b["command"] for b in active}
+                self.assertEqual(len(keys), len(active))
+                self.assertEqual(keys[alt + "+0"], "open-panel" if panel else prefix + "changes")
+                self.assertEqual(keys[k + "+k"], "focus-commit" if panel else prefix + "commit")
+                self.assertTrue(all(b["when"]["settings"]["gitKeys"] for b in active))
             self.assertEqual(keys[alt + "+9"], prefix + "log")
-            self.assertEqual(keys[k + "+k"], prefix + "commit")
             self.assertEqual(keys[k + "+shift+k"], prefix + "commit")
             self.assertEqual(keys[k + "+t"], "update")
             self.assertEqual(keys[k + "+alt+z"], "rollback")
@@ -98,9 +105,14 @@ class ManifestTests(unittest.TestCase):
             self.assertTrue(COMMANDS[command]["confirm"])
         self.assertEqual(COMMANDS["rollback"]["output"], "replaceDocument")
         self.assertFalse(INPUTS["message"]["remember"])
+        for cmd in ("open-panel", "focus-commit"):
+            self.assertFalse(COMMANDS[cmd]["when"]["remote"])
+            self.assertEqual(COMMANDS[cmd]["args"][:4], ["-I", "-B", "-X", "utf8"])
+            modules = [Path(p).name for p in COMMANDS[cmd]["args"] if p.endswith(".py")]
+            self.assertCountEqual(modules, [p.name for p in PLUGIN.glob("*.py")])
 
 
-class WorkingCopyTests(unittest.TestCase):
+class WorkingCopyCase(unittest.TestCase):
     def setUp(self):
         temporary = tempfile.TemporaryDirectory(prefix="winc svn @ ")
         self.addCleanup(temporary.cleanup)
@@ -161,6 +173,8 @@ class WorkingCopyTests(unittest.TestCase):
         argv, cwd, env = self.command(key, **inputs)
         return self.run_tool(argv, cwd=cwd, env=env, stdin=stdin, ok=ok)
 
+
+class WorkingCopyTests(WorkingCopyCase):
     def test_localized_errors_and_choices(self):
         self.write(FILE, "changed\n")
         self.write("other.txt", "in a group\n")

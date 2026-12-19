@@ -1,4 +1,4 @@
-"""One-shot adapters for Winc dialogs, editor buffers and native diff/merge views."""
+"""SVN operations shared by Winc commands and the staging window."""
 import difflib
 import json
 import locale
@@ -65,7 +65,8 @@ def winc(*args):
 
 def svn(*args, data=None, cwd=None):
     result = subprocess.run([executable("svn"), "--non-interactive", *args],
-                            input=data, cwd=cwd, capture_output=True)
+                            input=data, cwd=cwd, capture_output=True,
+                            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
     if result.stderr:
         if b"E721113" in result.stderr:
             print(text("script.windowsEncoding"), file=sys.stderr, flush=True)
@@ -199,8 +200,9 @@ def revert(name):
     return result
 
 
-def commit_targets(scope):
-    rows = list(changes())
+def commit_targets(scope, rows=None):
+    if rows is None:
+        rows = list(changes())
     if scope == "all":
         chosen = rows
     elif scope == "staged" or scope.startswith("@"):
@@ -223,9 +225,13 @@ def commit_targets(scope):
 
 
 def commit(scope, message):
+    return commit_files(commit_targets(scope), message)
+
+
+def commit_files(names, message):
     if not message.strip():
         raise ValueError(text("message.empty"))
-    targets = [peg(name) for name in commit_targets(scope)]
+    targets = [peg(name) for name in names]
     return svn("commit", "--depth", "empty", "--encoding", "UTF-8", "--file", "-",
                "--", *targets, data=message.encode("utf-8"))
 
@@ -341,6 +347,23 @@ def branch(destination, message):
 
 
 def main(action, *args):
+    if action == "panel":
+        # Winc packs only files referenced by manifest arguments. Check the
+        # bundled modules before adding the trusted plugin folder under -I.
+        focus, *modules = args
+        folder = Path(__file__).resolve().parent
+        if any(not Path(p).is_file() or Path(p).resolve().parent != folder for p in modules):
+            raise ValueError(text("panel.incomplete"))
+        sys.path.insert(0, str(folder))
+        try:
+            from svn_panel import launch
+        except ImportError as error:
+            if error.name in ("svn_panel", "panel_list", "panel_data"):
+                raise ValueError(text("panel.incomplete")) from None
+            if error.name not in ("tkinter", "_tkinter"):
+                raise
+            raise ValueError(text("panel.noTk")) from None
+        return launch(focus)
     if action in ("changes", "scopes"):
         return choices(action)
     if action == "revisions":

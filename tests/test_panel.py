@@ -1,0 +1,136 @@
+"""Real SVN tests for the standalone window, also runnable without Tk."""
+import os
+from pathlib import Path
+import sys
+import unittest
+from unittest.mock import patch
+
+from test_plugin import FILE, PLUGIN, WorkingCopyCase
+
+sys.path.insert(0, str(PLUGIN))
+import panel_data as panel
+import svn_ui as api
+
+
+class PanelTests(WorkingCopyCase):
+    def setUp(self):
+        super().setUp()
+        previous = Path.cwd()
+        os.chdir(self.wc)
+        self.addCleanup(os.chdir, previous)
+        environment = patch.dict(os.environ, self.env)
+        environment.start()
+        self.addCleanup(environment.stop)
+
+    def test_groups_counts_and_explicit_selection(self):
+        self.write(FILE, "一\n++new\n--literal\n四\n")
+        self.write("other.txt", "private\n")
+        self.svn("changelist", "team", "other.txt")
+        self.write("new @file%1.txt", "one\r\ntwo")
+        self.write("bin", "\0hello")
+        Path("dir").mkdir()
+        self.write("dir/hidden", "never add the tree")
+        cache = {}
+        data = panel.scan(cache)
+        self.assertIn("trunk", data.location)
+        self.assertEqual(len(data.groups()), 3)
+        self.assertEqual(data.counts[FILE], (2, 2))
+        self.assertEqual(data.counts["new @file%1.txt"], (2, 0))
+        self.assertFalse(data.counts.get("bin"))
+        self.assertNotIn("dir", data.files)
+        rows = [r for r in data.rows if data.can_check(r) and r.path != "bin"]
+        self.assertCountEqual([r.path for r in rows], [FILE, "new @file%1.txt"])
+        panel.set_checked(rows, True)
+        data = panel.scan(cache)
+        approved = panel.staged_scope(data.rows)
+        self.assertEqual(approved, sorted([(FILE, "M"), ("new @file%1.txt", "A")]))
+        self.assertIn("team", self.svn("status"))
+        panel.commit_checked(approved, "two files\n\n中文正文")
+        self.assertEqual(self.svn("cat", "-r", "HEAD", "--", "new @file%1.txt@"), "one\r\ntwo")
+        self.assertIn("team", self.svn("status"))
+        self.assertNotIn("dir", self.svn("list", "-r", "HEAD"))
+
+    def test_stale_selection_never_expands_commit(self):
+        self.write(FILE, "mine")
+        self.write("other.txt", "late change")
+        api.stage(FILE)
+        data = panel.scan({})
+        approved = panel.staged_scope(data.rows)
+        api.stage("other.txt")
+        with self.assertRaisesRegex(ValueError, api.text("panel.stale")):
+            panel.commit_checked(approved, "must fail")
+        self.assertEqual(self.svn("cat", "-r", "HEAD", "other.txt"), "base\n")
+        self.assertEqual(self.svn("info", "--show-item", "revision", "-r", "HEAD", "."), "2\n")
+        with self.assertRaises(ValueError):
+            panel.set_checked([r for r in data.rows if r.path == "other.txt"], True)
+        panel.set_checked([r for r in panel.scan({}).rows if r.group == api.STAGED], False)
+        self.assertNotIn("winc-staged", self.svn("status"))
+        self.assertEqual(Path("other.txt").read_text(), "late change")
+
+    def test_missing_file_and_added_parent(self):
+        Path(FILE).unlink()
+        Path("new").mkdir()
+        self.write("new/a", "include")
+        self.write("new/b", "exclude")
+        self.svn("add", "new")
+        data = panel.scan({})
+        self.assertNotIn("new", data.files)
+        panel.set_checked([r for r in data.rows if r.path in (FILE, str(Path("new/a")))], True)
+        approved = panel.staged_scope(panel.scan({}).rows)
+        self.assertCountEqual(approved, [(FILE, "D"), ("new", "A"), (str(Path("new/a")), "A")])
+        panel.commit_checked(approved, "add one and delete")
+        self.assertEqual(self.svn("list", "-r", "HEAD", "new"), "a\n")
+        self.assertNotIn(FILE, self.svn("list", "-r", "HEAD"))
+
+    def test_cache_and_large_list(self):
+        for i in range(250):
+            self.write(f"new-{i}.py", "line\n")
+        self.write(FILE, "edit")
+        cache = {}
+        first = panel.scan(cache)
+        self.assertEqual(len(first.rows), 251)
+        with patch.object(api, "svn", wraps=api.svn) as invoke:
+            again = panel.scan(cache)
+            self.assertFalse(any(c.args[0] == "diff" for c in invoke.call_args_list))
+        self.assertEqual(again.counts, first.counts)
+        self.write("new-123.py", "one\ntwo\n")
+        self.assertEqual(panel.scan(cache).counts["new-123.py"], (2, 0))
+        panel.set_checked([r for r in first.rows if r.code == "?"], True)
+        checked = panel.scan(cache)
+        self.assertEqual(len(panel.staged_scope(checked.rows)), 250)
+        panel.set_checked([r for r in checked.rows if r.group == api.STAGED], False)
+        self.assertTrue(all(not r.group for r in api.changes()))
+
+    def test_non_file_and_foreign_changelist_safety(self):
+        Path("sub").mkdir()
+        self.write("sub/keep", "private\n")
+        self.write(FILE, "nonempty")
+        self.svn("changelist", "keep", "--", FILE + "@")
+        data = panel.scan({})
+        self.assertFalse(any(data.can_check(r) for r in data.rows))
+        for row in data.rows:
+            with self.assertRaises(ValueError):
+                panel.set_checked([row], True)
+        self.assertIn("keep", self.svn("status"))
+        self.assertNotIn("winc-staged", self.svn("status"))
+        self.assertEqual(Path("sub/keep").read_text(), "private\n")
+
+    def test_isolated_panel_loader(self):
+        self.write("tkinter.py", "raise RuntimeError('loaded working copy')\n")
+        argv, cwd, env = self.command("open-panel", language="en-US")
+        result = self.run_tool(argv[:-1] + [str(self.wc / "tkinter.py")], cwd, env=env, ok=False)
+        self.assertIn("incomplete", result)
+
+
+class PatchTests(unittest.TestCase):
+    def test_hunks_with_header_like_content(self):
+        patch = (b"Index: doc.txt\n===\n--- doc.txt\t(revision 2)\n+++ doc.txt\t(working copy)\n"
+                 b"@@ -1,2 +1 @@\n--- removed\n-x\n+++ added\n"
+                 b"@@ -400 +400 @@\n-before\n+after\n\\ No newline at end of file\n"
+                 b"Index: new\n===\n--- new\t(revision 0)\n+++ new\t(working copy)\n"
+                 b"@@ -0,0 +1 @@\n+data\n")
+        self.assertEqual(panel.patch_counts(patch), {"doc.txt": (2, 3), "new": (1, 0)})
+
+
+if __name__ == "__main__":
+    unittest.main()

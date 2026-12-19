@@ -35,7 +35,7 @@ jobs:
           curl -fsSL --retry 3 "$WINC_RELEASE/Winc-0.3.798-linux-x64.deb" -o winc.deb
           echo 'c6a6d2e6e1fac682a907f16e91a567707456ed7965d967c2a866a4c3eeb5fb76  winc.deb' | sha256sum -c -
           sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends subversion ./winc.deb
+          sudo apt-get install -y --no-install-recommends subversion xvfb xauth tk ./winc.deb
 
       - name: Install SVN and Winc on Windows
         if: runner.os == 'Windows'
@@ -69,3 +69,13 @@ jobs:
           svn --version --quiet
           svnadmin --version --quiet
           python -B -m unittest discover -s tests -v
+
+      - name: Exercise the Tk staging window
+        if: ${{ !cancelled() }}
+        shell: bash
+        run: |
+          if [ "$RUNNER_OS" = Linux ]; then
+            xvfb-run -a python -B tests/window_checks.py -v
+          else
+            python -B tests/window_checks.py -v
+          fi
