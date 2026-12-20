@@ -12,9 +12,14 @@
 
 在 Winc 终端检查 `svn --version --quiet`、`python3 --version`（Windows 用 `python --version`）以及 `winc --version`。从文件列表打开文件、并排比较和三栏合并需要 `winc` 命令。更改 PATH 后请重新启动 Winc。
 
-独立暂存、日志、仓库信息和差异预览窗口使用 Rust + CPUI，需要图形桌面。请使用适配系统和处理器的 ZIP。macOS 13 及以上使用通用包，Windows 和 Linux 使用各自的 x64 包。安装包已包含图形程序，无需安装 Rust 或 Tk。源码开发者需先编译并将 `winc-svn-ui` 加入 PATH。
+独立暂存、日志、仓库信息和差异预览窗口使用 Rust + CPUI，需要图形桌面。请从 [1.2.3 发布页](https://github.com/lizhian/winc-svn-plugin/releases/tag/v1.2.3) 下载平台 ZIP。macOS 13 及以上使用通用包，Windows 和 Linux 使用各自的 x64 包。无需安装 Rust 或 Tk。
 
-关闭旧版窗口，在「设置 → 模块」开启插件和终端。在「设置 → 插件 → 添加插件」选择插件 ZIP，按提示启用并授权。清单申请执行 `svn`、用 Python 运行插件脚本，以及通过内置的 `bin/winc-svn-ui`（Windows 带 `.exe`）启动独立窗口。窗口通过本地管道连接 Python 脚本，脚本使用标准库调用 SVN 和 Winc。关闭「使用独立暂存和日志窗口」后快捷键会打开 Winc 原生对话框。
+关闭旧版窗口，在「设置 → 模块」开启插件和终端。任选一种方式安装。
+
+- **官方列表或 Git 安装**　将同版本平台 ZIP 中的 `bin` 解压到固定位置，把该目录加入 PATH（macOS、Linux 请保留执行权限），重启 Winc。可在 Winc 终端用 `command -v winc-svn-ui` 或 Windows 的 `where.exe winc-svn-ui` 检查路径。升级时请同步更新图形程序。
+- **直接安装 ZIP**　在「设置 → 插件 → 添加插件」选择下载的 ZIP。插件直接调用包内的 `bin/winc-svn-ui`（Windows 带 `.exe`），无需另配图形程序。
+
+按提示启用并授权。清单申请执行 `svn`、用 Python 运行插件脚本，以及通过 `winc-svn-ui` 启动独立窗口。窗口通过本地管道连接 Python 脚本，脚本使用标准库调用 SVN 和 Winc。关闭「使用独立暂存和日志窗口」后快捷键会打开 Winc 原生对话框。
 
 ## 提示语言和 Windows 路径
 

@@ -112,6 +112,9 @@ class ManifestTests(unittest.TestCase):
             self.assertEqual(COMMANDS[cmd]["in"], "background")
             self.assertEqual(COMMANDS[cmd]["output"], {"to": "notify", "title": False})
             self.assertEqual(COMMANDS[cmd]["command"], "winc-svn-ui")
+            requirement, = COMMANDS[cmd]["requires"]
+            self.assertEqual(requirement["program"], COMMANDS[cmd]["command"])
+            self.assertTrue(requirement["url"].endswith("/releases/tag/v" + MANIFEST["version"]))
             self.assertEqual(COMMANDS[cmd]["args"][:2], ["${plugin:dir}/svn_ui.py", "panel"])
             modules = [Path(p).name for p in COMMANDS[cmd]["args"] if p.endswith(".py")]
             self.assertCountEqual(modules, [p.name for p in PLUGIN.glob("*.py")])

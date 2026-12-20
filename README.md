@@ -5,11 +5,11 @@
 ## 安装
 
 1. 准备 Winc 0.3.798 或更高版本、Subversion 命令行客户端和 Python 3.9 或更高版本。并排差异和三栏合并还需要 `winc` 命令。
-2. 使用本分支的 1.2.3 时，从[构建记录](https://github.com/lizhian/winc-svn-plugin/actions/workflows/test.yml)下载对应系统的构建产物，解开外层压缩包。macOS 通用包支持 Apple 芯片及 Intel，Windows 和 Linux 包支持 x64。也可以按下文自行构建。
-3. 关闭旧版 SVN 窗口，在「设置 → 插件 → 添加插件」选择内层 `winc-svn-plugin-1.2.3-*.zip`，核对权限并启用。安装包内含 Rust + [CPUI](https://github.com/DEEIX-AI/cpui) 图形程序，用户无需安装 Rust、Tk 或第三方 Python 包。Python 负责调用 SVN 和 Winc。
+2. 从 [GitHub Releases](https://github.com/lizhian/winc-svn-plugin/releases/tag/v1.2.3) 下载对应平台的 `winc-svn-plugin-1.2.3-*.zip`。macOS 13 及以上通用包支持 Apple 芯片及 Intel，Windows 和 Linux 包支持 x64。
+3. 关闭旧版 SVN 窗口，在「设置 → 插件 → 添加插件」选择下载的 ZIP，核对权限并启用。安装包内含 Rust + [CPUI](https://github.com/DEEIX-AI/cpui) 图形程序，无需安装 Rust、Tk 或第三方 Python 包。
 4. 打开工作副本根目录。首次检出可在命令面板搜索「SVN：检出仓库」。私有仓库可先运行「SVN：连接仓库并验证身份」。
 
-插件市场中的 `lizhian.svn` 和 [GitHub Releases](https://github.com/lizhian/winc-svn-plugin/releases/latest) 提供已发布版本，功能以对应版本说明为准。
+**从 Winc 官方列表安装**　搜索 `lizhian.svn`。列表版从源码目录安装，独立窗口需要在 PATH 中找到 `winc-svn-ui`。将同版本平台 ZIP 中的 `bin` 解压到固定位置，把该目录加入 PATH 并重启 Winc。直接安装 ZIP 的用户可跳过这一步。
 
 ### 仓库信息窗口
 

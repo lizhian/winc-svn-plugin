@@ -1,5 +1,6 @@
 {
   "plugin.description": "Review changes and history, stage files, resolve conflicts, update and commit Subversion working copies in Winc.",
+  "requires.ui": "Extract bin from the plugin ZIP for your platform, add it to PATH and restart Winc, or install the ZIP with the bundled winc-svn-ui.",
   "requires.svn": "Install the Subversion command-line client and put svn on PATH.",
   "requires.winc": "Install the winc command from the command palette.",
   "setting.logLimit": "Log entries",

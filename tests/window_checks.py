@@ -6,9 +6,10 @@ import subprocess
 import sys
 import time
 import unittest
+from unittest.mock import patch
 from zipfile import ZipFile
 
-from test_plugin import FILE, MANIFEST, WorkingCopyCase
+from test_plugin import COMMANDS, FILE, MANIFEST, PLUGIN, WorkingCopyCase
 
 
 class WindowTests(WorkingCopyCase):
@@ -60,6 +61,15 @@ class WindowTests(WorkingCopyCase):
             output, _ = process.communicate(timeout=10)
         if command == "info":
             self.assertEqual(output.strip(), b"ready")
+
+    def test_registry_info_with_helper_on_path(self):
+        # The registry installs only the source directory. Use the released helper separately.
+        self.env["PATH"] = str(self.plugin / "bin") + os.pathsep + self.env["PATH"]
+        self.plugin = PLUGIN
+        self.commands = COMMANDS
+        # Windows resolves executable names using the parent's PATH.
+        with patch.dict(os.environ, PATH=self.env["PATH"]):
+            self.check_window("info", "info")
 
     def test_packaged_windows(self):
         self.write(FILE, "modified\n")

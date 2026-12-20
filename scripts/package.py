@@ -88,6 +88,8 @@ def build(destination, universal=False):
         for item in manifest["permissions"] + commands:
             if item["command"] == PROGRAM:
                 item["command"] = "${plugin:dir}/bin/" + name
+                if "requires" in item:
+                    item["requires"] = [r for r in item["requires"] if r["program"] != PROGRAM]
             elif isinstance(item["command"], dict):
                 item["command"] = item["command"].get(system, item["command"]["default"])
         used = {item["command"] for item in commands}

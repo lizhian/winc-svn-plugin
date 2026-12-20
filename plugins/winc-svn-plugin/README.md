@@ -12,9 +12,14 @@ Use Winc 0.3.798 or newer, the Subversion CLI (1.14 or newer recommended) and Py
 
 Verify `svn --version --quiet`, `python3 --version` (Windows uses `python`) and `winc --version` in Winc's terminal. Opening files from the picker and native two-way and three-way views require the Winc CLI.
 
-The staging, log, repository information and diff windows use Rust and CPUI on a graphical desktop. Choose the universal ZIP for macOS 13 or later, or the matching x64 ZIP for Windows or Linux. The archive includes the native executable. You can use it without installing Rust or Tk. Source checkouts require a build of `winc-svn-ui` on PATH.
+The staging, log, repository information and diff windows use Rust and CPUI on a graphical desktop. Download the universal ZIP for macOS 13 or later, or the matching x64 ZIP for Windows or Linux from [release 1.2.3](https://github.com/lizhian/winc-svn-plugin/releases/tag/v1.2.3). You can use it without installing Rust or Tk.
 
-Close previous SVN windows. Enable Plugins and Terminal in Settings → Modules. In Settings → Plugins → Add Plugin, choose the plugin ZIP. Review the process permissions for SVN, the Python adapter and the bundled `bin/winc-svn-ui` executable (`.exe` on Windows). The window talks to the adapter through local pipes. The adapter calls SVN and Winc on demand. Disable **Use standalone staging and log windows** to use Winc dialogs for the shortcuts.
+Close previous SVN windows. Enable Plugins and Terminal in Settings → Modules. Choose one installation method.
+
+- **Registry or Git** — Extract the matching ZIP's `bin` directory to a permanent location, keep executable permissions on macOS and Linux, add that directory to PATH and restart Winc. Check with `command -v winc-svn-ui` or `where.exe winc-svn-ui` on Windows in Winc's terminal. Update the helper with the plugin.
+- **Plugin ZIP** — Select the downloaded ZIP in Settings → Plugins → Add Plugin. It uses the bundled `bin/winc-svn-ui` executable (`.exe` on Windows) without a separate helper installation.
+
+Review the process permissions for SVN, the Python adapter and `winc-svn-ui`. The window talks to the adapter through local pipes. The adapter calls SVN and Winc on demand. Disable **Use standalone staging and log windows** to use Winc dialogs for the shortcuts.
 
 ## Message language and Windows paths
 

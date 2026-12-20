@@ -23,6 +23,8 @@ with ZipFile(package) as archive:
         for binding in source["contributes"]["keybindings"] if system in binding["platforms"]
     ]
     native = "${plugin:dir}/bin/winc-svn-ui" + (".exe" if system == "windows" else "")
+    for cmd in ui["commands"]:
+        assert all(r["program"] != "winc-svn-ui" for r in cmd.get("requires", []))
     assert {cmd["id"] for cmd in ui["commands"] if cmd["command"] == native} == {
         "open-panel", "focus-commit", "log", "log-search", "history", "info"
     }

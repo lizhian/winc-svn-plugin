@@ -1,5 +1,6 @@
 {
   "plugin.description": "在 Winc 中查看改动和日志、暂存文件、解决冲突、更新和提交 Subversion 工作副本。",
+  "requires.ui": "请从对应平台的发布包解压 bin 目录，将其加入 PATH 后重启 Winc，或直接安装自带 winc-svn-ui 的插件 ZIP。",
   "requires.svn": "请安装 Subversion 命令行客户端，并将 svn 加入 PATH。",
   "requires.winc": "请先在 Winc 命令面板中运行“安装 winc 命令”。",
   "setting.logLimit": "日志条数",
