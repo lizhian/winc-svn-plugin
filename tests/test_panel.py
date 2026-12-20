@@ -10,6 +10,19 @@ from test_plugin import FILE, PLUGIN, WorkingCopyCase
 sys.path.insert(0, str(PLUGIN))
 import panel_data as panel
 import svn_ui as api
+from svn_panel import display_info
+
+
+class InfoDisplayTests(unittest.TestCase):
+    def test_localized_link_fields_preserve_reserved_escapes_and_other_text(self):
+        local = "工作副本根目录： /tmp/%E4%B8%AD\n最后修改的作者： %E4%B8%AD\n"
+        encoded = "%e4%b8%ad%E6%96%87"
+        suffix = "/%20%23%2F%25%0A%FF+%25E4%25B8%25AD?x=%E4%B8%AD"
+        for prefix in ("URL: https://example.org/", "相对 URL： ^/", "版本库根: svn+ssh://host/",
+                       "Repository Root: file:///", "Relative URL: ^/"):
+            with self.subTest(prefix=prefix):
+                report = local + prefix + encoded + suffix + "\n\n"
+                self.assertEqual(display_info(report), local + prefix + "中文" + suffix + "\n\n")
 
 
 class PanelTests(WorkingCopyCase):

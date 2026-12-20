@@ -2509,7 +2509,7 @@ dependencies = [
 
 [[package]]
 name = "winc-svn-ui"
-version = "1.2.2"
+version = "1.2.3"
 dependencies = [
  "cpui",
  "serde",

@@ -5,7 +5,7 @@
   "id": "lizhian.svn",
   "name": "SVN",
   "description": "%plugin.description%",
-  "version": "1.2.2",
+  "version": "1.2.3",
   "winc": ">=0.3.798",
   "license": "MIT",
   "permissions": [

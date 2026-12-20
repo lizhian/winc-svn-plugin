@@ -2,6 +2,7 @@
 import json
 import subprocess
 from threading import Timer
+from urllib.parse import quote
 from xml.etree import ElementTree as ET
 
 from test_plugin import FILE, WorkingCopyCase
@@ -61,6 +62,19 @@ class BridgeTests(WorkingCopyCase):
         self.svn("copy", self.url + "/trunk", self.url + "/branches/dev", "-m", "branch")
         self.svn("switch", self.url + "/branches/dev")
         self.assertTrue(self.request("info")["url"].endswith("/branches/dev"))
+
+    def test_info_shows_chinese_paths_but_copy_url_keeps_the_encoded_address(self):
+        branch = "中文文档-研发中心"
+        target = self.url + "/branches/" + quote(branch)
+        self.svn("copy", self.url + "/trunk", target, "-m", "branch")
+        self.svn("switch", target)
+        self.start("info")
+        info = self.request("info")
+        raw = self.svn("info", "--show-item", "url", "--", ".").strip()
+        self.assertEqual(info["url"], raw)
+        self.assertIn(raw.replace(quote(branch), branch), info["text"])
+        self.assertIn("^/branches/" + branch, info["text"])
+        self.assertNotIn(quote(branch), info["text"])
 
     def test_focus_and_confirmed_paths(self):
         self.write(FILE, "selected\n")

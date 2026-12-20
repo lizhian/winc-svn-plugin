@@ -5,6 +5,7 @@ import errno
 import hashlib
 import os
 from pathlib import Path
+import re
 import stat
 import subprocess
 import tempfile
@@ -65,6 +66,24 @@ def error_message(error):
     return str(error)
 
 
+def display_info(report):
+    """Decode printable UTF-8 in SVN URL paths without changing URL delimiters or local paths."""
+    def character(match):
+        try:
+            value = unquote(match[0], errors="strict")
+        except UnicodeDecodeError:
+            return match[0]
+        return value if value.isprintable() else match[0]
+
+    def link(match):
+        # Only multibyte characters. Keep ASCII escapes such as %2F, %23 and %25 intact.
+        return match[1] + re.sub(r"(?i)%[c-f][0-9a-f](?:%[89ab][0-9a-f]){1,3}", character, match[2])
+
+    # Match values instead of localized field names, including relative URLs starting with ^/.
+    return re.sub(r"(?im)^([^:：\r\n]+[:：][ \t]*(?:\^|(?:https?|file|svn(?:\+[\w.-]+)?)://[^/\s?#]*))"
+                  r"(/[^\s?#]*)", link, report)
+
+
 class Backend:
     def __init__(self, target):
         self.target = target
@@ -115,7 +134,7 @@ class Backend:
                 content = report.decode("utf-8")
             except UnicodeDecodeError:
                 content = report.decode("mbcs" if os.name == "nt" else "utf-8", "replace")
-            return {"text": content.replace("\r\n", "\n"), "url": url}
+            return {"text": display_info(content.replace("\r\n", "\n")), "url": url}
         if op == "log":
             return self.log(request, cancelled)
         if op == "diff":

@@ -33,7 +33,7 @@ To start a new working copy, use **Check out repository** and enter the URL, par
 Click the SVN branch icon in the status bar or run **SVN: Show repository information**. The standalone CPUI window shows the complete `svn info` output for the local working copy root, even while the file tree or search box has focus. Remote workspaces open the output in a Winc text tab.
 
 - Drag to select text across lines. Use ⌘C / Ctrl+C, **Copy selection** or **Copy all**. The read-only report wraps long lines.
-- **Copy URL** copies the current working copy URL including the branch path. Select the Repository Root value in the report for the root URL.
+- The URL, relative URL and repository root show readable Unicode paths. Copying a selection or the full report preserves the displayed text. **Copy URL** copies the original encoded URL including the branch path. Select the Repository Root value in the report for the root URL.
 - Click the icon again to focus and refresh the same window. F5 and ⌘R / Ctrl+R also refresh it. Press Escape to close.
 
 ## Shortcuts
