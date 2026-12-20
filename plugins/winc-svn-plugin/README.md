@@ -16,7 +16,7 @@ Plugin commands and CPUI windows share the native `winc-svn-ui` executable. No e
 
 Close previous SVN windows. Enable Plugins and Terminal in Settings → Modules. Choose one installation method.
 
-- **Registry or Git** — Extract the matching ZIP's `bin` directory to a permanent location, keep executable permissions on macOS and Linux, add that directory to PATH and restart Winc. Check with `command -v winc-svn-ui` or `where.exe winc-svn-ui` on Windows in Winc's terminal. Upgrade the helper with the plugin. Staging, commits and checkouts in 1.3.0 require the new helper.
+- **Registry or Git** — Extract the matching ZIP's `bin` directory to a permanent location, keep executable permissions on macOS and Linux, add that directory to PATH and restart Winc. Upgrade the helper with the plugin. Run `winc-svn-ui --version` in Winc's terminal to confirm version 1.3.1.
 - **Plugin ZIP** — Select the downloaded ZIP in Settings → Plugins → Add Plugin. It uses the bundled `bin/winc-svn-ui` executable (`.exe` on Windows) without a separate helper installation.
 
 Review the process permissions for `svn` and `winc-svn-ui svn …`. The native helper calls SVN and Winc on demand. Disable **Use standalone staging and log windows** to use Winc dialogs for the shortcuts. These dialogs still use the helper for file lists and commits.
@@ -64,7 +64,7 @@ The Changes and Commit shortcuts return to the same window for each working copy
 - Group headings show added and removed lines and item counts. Counts may be unavailable for binaries, files over 2 MiB and unreadable diffs. Collapsing a group preserves its staged files.
 - Enter a multiline message, preview the staged diff, then use ⌘Enter / Ctrl+Enter to review and confirm the paths. Only `winc-staged` files and required new parents are committed. A changed scope blocks submission. **Save in Winc first. This window commits the latest contents on disk directly to SVN.**
 
-Drafts stay in memory. Winc 0.3.798 limits background commands to one hour. Copy unfinished messages before leaving the window open for an extended time.
+The launcher exits as soon as the staging, log, file history or repository information window is ready. Winc's one-hour background command limit no longer affects these windows. Clicking the button again brings the existing window back. Drafts stay in memory. Closing the staging window asks before discarding a draft, and the window stays open during a commit.
 
 ## Log window
 

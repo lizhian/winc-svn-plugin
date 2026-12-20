@@ -125,7 +125,7 @@ impl Installed {
         };
         let mut cmd = Command::new(expand(&spec["command"]));
         if standalone {
-            cmd.arg("--info-window");
+            cmd.arg("--window");
         }
         cmd.current_dir(&self.repo.wc)
             .args(spec["args"].as_array().unwrap().iter().map(expand))
@@ -143,7 +143,9 @@ impl Installed {
     fn check(&self, id: &str, second: &str) {
         let tmp = self.repo.base.join(id);
         fs::create_dir(&tmp).unwrap();
-        let mut main = Window(self.command(id, &tmp, id == "info").spawn().unwrap());
+        // Own the long-lived process so the test can close it. Both repeated
+        // clicks and focus shortcuts must go through the real Winc launcher.
+        let mut main = Window(self.command(id, &tmp, true).spawn().unwrap());
         let deadline = Instant::now() + Duration::from_secs(20);
         while !lock_exists(&tmp) {
             assert!(
@@ -153,30 +155,30 @@ impl Installed {
             assert!(Instant::now() < deadline, "window timed out: {id}");
             thread::sleep(Duration::from_millis(80));
         }
-        let mut focus = Window(self.command(second, &tmp, false).spawn().unwrap());
-        loop {
-            if let Some(status) = focus.0.try_wait().unwrap() {
-                assert!(status.success(), "failed to focus {id}");
-                break;
+        for action in [id, second] {
+            let mut focus = Window(self.command(action, &tmp, false).spawn().unwrap());
+            loop {
+                if let Some(status) = focus.0.try_wait().unwrap() {
+                    assert!(status.success(), "failed to focus {action}");
+                    break;
+                }
+                assert!(
+                    Instant::now() < deadline,
+                    "launcher did not return for {action}"
+                );
+                thread::sleep(Duration::from_millis(80));
             }
-            assert!(
-                Instant::now() < deadline,
-                "second launch failed to reuse {id}"
-            );
-            thread::sleep(Duration::from_millis(80));
         }
         thread::sleep(Duration::from_millis(750));
         assert!(
             main.0.try_wait().unwrap().is_none(),
             "window exited early: {id}"
         );
-        if id == "info" {
-            let mut output = main.0.stdout.take().unwrap();
-            drop(main);
-            let mut ready = String::new();
-            output.read_to_string(&mut ready).unwrap();
-            assert_eq!(ready.trim(), "ready");
-        }
+        let mut output = main.0.stdout.take().unwrap();
+        drop(main);
+        let mut ready = String::new();
+        output.read_to_string(&mut ready).unwrap();
+        assert_eq!(ready.trim(), "ready", "{id} did not signal startup");
     }
 }
 
@@ -202,7 +204,9 @@ fn packaged_windows() {
     plugin.repo.write(FILE, "modified\n");
     plugin.repo.write("untracked.txt", "untracked\n");
     plugin.check("open-panel", "focus-commit");
+    plugin.check("focus-commit", "open-panel");
     plugin.check("log", "log-search");
+    plugin.check("log-search", "log");
     plugin.check("history", "history");
     plugin.check("info", "info");
 }

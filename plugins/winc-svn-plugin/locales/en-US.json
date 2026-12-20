@@ -201,5 +201,6 @@
   "ui.status": "Status",
   "ui.path": "Path",
   "ui.offline": "SVN stopped responding. Reopen this window.",
+  "ui.launchFailed": "Could not open the SVN window. Check that a graphical desktop is available.",
   "ui.loadingDiff": "Loading diff…"
 }

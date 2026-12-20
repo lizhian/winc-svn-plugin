@@ -5,11 +5,11 @@
 ## 安装
 
 1. 准备 Winc 0.3.798 或更高版本和 Subversion 命令行客户端。在 Winc 终端运行 `svn --version --quiet` 检查。打开文件、并排差异和三栏合并还需要 `winc` 命令。
-2. 从 [GitHub Releases](https://github.com/lizhian/winc-svn-plugin/releases) 下载对应平台的插件 ZIP。开发版可从[三平台构建记录](https://github.com/lizhian/winc-svn-plugin/actions/workflows/test.yml)下载并解开外层压缩包，取出 `winc-svn-plugin-1.3.0-*.zip`。macOS 13 及以上通用包支持 Apple 芯片及 Intel，Windows 和 Linux 包支持 x64。
+2. 从 [GitHub Releases](https://github.com/lizhian/winc-svn-plugin/releases) 下载对应平台的插件 ZIP。开发版可从[三平台构建记录](https://github.com/lizhian/winc-svn-plugin/actions/workflows/test.yml)下载并解开外层压缩包，取出 `winc-svn-plugin-1.3.1-*.zip`。macOS 13 及以上通用包支持 Apple 芯片及 Intel，Windows 和 Linux 包支持 x64。
 3. 关闭旧版 SVN 窗口，在「设置 → 插件 → 添加插件」选择插件 ZIP，核对权限并启用。包内包含用 Rust 和 [CPUI](https://github.com/DEEIX-AI/cpui) 构建的 `winc-svn-ui`，无需安装其他运行时。
 4. 打开工作副本根目录。首次检出可在命令面板搜索「SVN：检出仓库」。私有仓库可先运行「SVN：连接仓库并验证身份」。
 
-**从 Winc 官方列表或 Git 安装**　搜索 `lizhian.svn`。将同版本平台 ZIP 中的 `bin` 解压到固定位置，把该目录加入 PATH 并重启 Winc。1.3.0 的暂存、提交、检出等命令和独立窗口都使用新版 `winc-svn-ui`，升级时请同步替换旧程序。直接安装 ZIP 的用户可跳过这一步。
+**从 Winc 官方列表或 Git 安装**　搜索 `lizhian.svn`。将同版本平台 ZIP 中的 `bin` 解压到固定位置，把该目录加入 PATH 并重启 Winc。升级时请同步替换为 1.3.1 的 `winc-svn-ui`，以免旧程序在重复点击按钮时中断窗口。直接安装 ZIP 的用户可跳过这一步。
 
 ### 仓库信息窗口
 
@@ -17,7 +17,7 @@
 
 ### 独立暂存窗口
 
-在「设置 → 插件 → SVN」可选择窗口深浅主题。关闭「使用独立暂存和日志窗口」后，快捷键将打开 Winc 原生对话框。
+再次点击暂存或日志按钮会唤回对应窗口，保留提交草稿。窗口独立运行，启动完成后 Winc 的后台命令即退出。在「设置 → 插件 → SVN」可选择窗口深浅主题。关闭「使用独立暂存和日志窗口」后，快捷键将打开 Winc 原生对话框。
 
 1. 按 `⌘0`（Windows、Linux 用 `Alt+0`）或点工具栏「暂存管理」。单击文件查看差异，双击打开文件。点击复选框或按空格暂存，点击分组复选框批量操作。
 2. 按 `⌘K`（`Ctrl+K`）聚焦同一窗口中的提交说明。可预览已暂存差异，按 `⌘Enter`（`Ctrl+Enter`）核对具体路径后确认。**提交会将文件当前已保存的内容直接写入 SVN 仓库。** 请先保存编辑。

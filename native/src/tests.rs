@@ -159,6 +159,11 @@ fn repeated_focus_preserves_message_and_keyboard_compare_uses_current_file() {
         unreachable!()
     };
     assert_eq!(stage.message, "unfinished");
+    assert!(!d.app.close_requested(Window::MAIN));
+    assert!(matches!(
+        d.app.actions.prompt.as_ref().map(|p| &p.confirm),
+        Some(view::Confirm::Discard)
+    ));
 }
 
 fn snapshot(group: &str) -> Value {
@@ -246,6 +251,15 @@ fn commit_shortcut_requires_explicit_confirmation_and_preserves_draft() {
     d.reply(json!([["a.txt", "M"]]));
     d.click(Role::Button, "Commit");
     assert_eq!(d.next(), json!({"op":"commit"}));
+    let Screen::Stage(stage) = &mut d.app.screen else {
+        unreachable!()
+    };
+    stage.focus(false);
+    d.frame();
+    assert!(!d.app.close_requested(Window::MAIN));
+    assert!(d.app.actions.prompt.is_none());
+    assert_eq!(d.app.actions.busy.as_deref(), Some("commit"));
+    assert!(d.requests.try_recv().is_err());
 }
 
 #[test]

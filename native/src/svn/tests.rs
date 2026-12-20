@@ -128,7 +128,7 @@ fn focus_is_scoped_by_root_screen_and_target() {
 #[test]
 fn worker_refreshes_reuses_and_handles_errors_without_a_subprocess() {
     let repo = Repo::new();
-    let (cfg, mut b) = Bridge::start(repo.client(), &repo.wc, &["files"], false)
+    let (cfg, mut b) = Bridge::start(repo.client(), &repo.wc, &["files"], true)
         .unwrap()
         .unwrap();
     assert_eq!(cfg.project, repo.wc.file_name().unwrap().to_str().unwrap());
@@ -139,7 +139,7 @@ fn worker_refreshes_reuses_and_handles_errors_without_a_subprocess() {
     let reply = receive();
     assert_eq!(reply.data["groups"], json!([]), "{:?}", reply.error);
     assert!(
-        Bridge::start(repo.client(), &repo.wc, &["commit"], false)
+        Bridge::start(repo.client(), &repo.wc, &["commit"], true)
             .unwrap()
             .is_none()
     );

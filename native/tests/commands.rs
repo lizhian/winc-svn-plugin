@@ -98,6 +98,34 @@ impl Repo {
 }
 
 #[test]
+fn every_window_launcher_reports_failure_before_ready() {
+    let repo = Repo::new();
+    // Make session creation fail before the child can open a display. The
+    // launcher must return a localized error, not report a successful reuse.
+    let unavailable = repo.wc.join("other.txt");
+    for id in [
+        "open-panel",
+        "focus-commit",
+        "log",
+        "log-search",
+        "history",
+        "info",
+    ] {
+        let output = repo
+            .command(id, &[("lang", "zh-CN")])
+            .env("TMPDIR", &unavailable)
+            .env("TEMP", &unavailable)
+            .env("TMP", &unavailable)
+            .output()
+            .unwrap();
+        assert!(!output.status.success(), "{id}");
+        assert!(output.stdout.is_empty(), "{id}");
+        let error = String::from_utf8_lossy(&output.stderr);
+        assert!(error.contains("无法打开 SVN 窗口"), "{id}: {error}");
+    }
+}
+
+#[test]
 fn literal_arguments_and_staged_only_commit() {
     let repo = Repo::new();
     repo.write(FILE, "changed\n");

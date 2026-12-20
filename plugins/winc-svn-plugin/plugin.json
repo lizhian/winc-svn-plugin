@@ -5,7 +5,7 @@
   "id": "lizhian.svn",
   "name": "SVN",
   "description": "%plugin.description%",
-  "version": "1.3.0",
+  "version": "1.3.1",
   "winc": ">=0.3.798",
   "license": "MIT",
   "permissions": [
@@ -14,7 +14,7 @@
   ],
   "requires": [
     {"program": "svn", "message": "%requires.svn%", "url": "https://subversion.apache.org/packages.html"},
-    {"program": "winc-svn-ui", "message": "%requires.ui%", "url": "https://github.com/lizhian/winc-svn-plugin/releases/tag/v1.3.0"}
+    {"program": "winc-svn-ui", "message": "%requires.ui%", "url": "https://github.com/lizhian/winc-svn-plugin/releases/tag/v1.3.1"}
   ],
   "contributes": {
     "settings": [

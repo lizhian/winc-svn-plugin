@@ -167,7 +167,6 @@ struct Worker {
     session: Session,
     requests: Receiver<Value>,
     inbox: Sender<Reply>,
-    standalone: bool,
 }
 
 pub struct Bridge {
@@ -202,8 +201,8 @@ impl Bridge {
             ["history", file] => ("history", svn.local_path(file)?),
             _ => bail!("Invalid SVN window"),
         };
-        if focus == "info" && !standalone {
-            launch_info()?;
+        if !standalone {
+            launch_window(args)?;
             return Ok(None);
         }
         let Some(session) = Session::open(root, focus, &target)? else {
@@ -232,7 +231,6 @@ impl Bridge {
             session,
             requests,
             inbox,
-            standalone,
         };
         Ok(Some((
             cfg,
@@ -248,9 +246,8 @@ impl Bridge {
         let Some(worker) = self.worker.take() else {
             return;
         };
-        if worker.standalone {
-            let _ = writeln!(io::stdout(), "ready");
-        }
+        // CPUI has opened the main window. The launcher can now return to Winc.
+        let _ = writeln!(io::stdout(), "ready");
         thread::spawn(move || worker.listen(wake));
     }
 }
@@ -323,12 +320,23 @@ fn editor(op: &str, path: &str) -> Result<Value> {
     Ok(Value::Null)
 }
 
-/// Winc treats another click on a running status button as Stop. Finish the
-/// launcher once the window is ready, or once an existing window was signalled.
-fn launch_info() -> io::Result<()> {
-    let mut window = Command::new(env::current_exe()?)
-        .args(["--info-window", "svn", "panel", "info"])
-        .stdin(Stdio::null())
+fn window_command() -> io::Result<Command> {
+    let mut cmd = Command::new(env::current_exe()?);
+    cmd.args(["--window", "svn", "panel"]).stdin(Stdio::null());
+    #[cfg(unix)]
+    {
+        use std::os::unix::process::CommandExt;
+        // The host may clean up its command's entire process group on exit.
+        cmd.process_group(0);
+    }
+    Ok(cmd)
+}
+
+/// Winc stops a running command on a second click or timeout. Only the
+/// short-lived launcher owns Winc's pipes, never the window or its SVN jobs.
+fn launch_window(args: &[&str]) -> io::Result<()> {
+    let mut window = window_command()?
+        .args(args)
         .stdout(Stdio::piped())
         .stderr(Stdio::null())
         .spawn()?;
@@ -337,20 +345,17 @@ fn launch_info() -> io::Result<()> {
     if ready.trim() == "ready" || window.wait()?.success() {
         return Ok(());
     }
-    Err(io::Error::other(
-        "Could not open SVN information. Check the graphical desktop.",
-    ))
+    Err(io::Error::other(STRINGS["ui.launchFailed"].clone()))
 }
 
 pub fn history(target: Option<&str>) -> io::Result<()> {
-    let mut cmd = Command::new(env::current_exe()?);
-    cmd.args(["svn", "panel"]);
+    let mut cmd = window_command()?;
     if let Some(path) = target {
         cmd.args(["history", path]);
     } else {
         cmd.arg("log");
     }
-    let mut child = cmd.stdin(Stdio::null()).stdout(Stdio::null()).spawn()?;
+    let mut child = cmd.stdout(Stdio::null()).spawn()?;
     thread::spawn(move || {
         let _ = child.wait();
     });

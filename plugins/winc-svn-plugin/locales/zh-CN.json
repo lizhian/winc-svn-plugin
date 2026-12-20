@@ -201,5 +201,6 @@
   "ui.status": "状态",
   "ui.path": "路径",
   "ui.offline": "SVN 后端已退出，请重新打开窗口。",
+  "ui.launchFailed": "无法打开 SVN 窗口，请检查图形桌面是否可用。",
   "ui.loadingDiff": "正在读取差异…"
 }

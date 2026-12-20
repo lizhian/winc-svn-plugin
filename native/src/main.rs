@@ -229,7 +229,7 @@ fn run() -> anyhow::Result<()> {
     let root = std::env::current_dir()?;
     let svn = svn::Svn::new(root.clone());
     let (panel, standalone) = match args.as_slice() {
-        ["--info-window", "svn", "panel", "info"] => (&args[3..], true),
+        ["--window", "svn", "panel", rest @ ..] => (rest, true),
         ["svn", "panel", rest @ ..] => (rest, false),
         ["svn", rest @ ..] => {
             std::io::stdout().write_all(&svn::dispatch(&svn, rest)?)?;
