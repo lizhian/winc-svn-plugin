@@ -5,7 +5,7 @@
   "id": "lizhian.svn",
   "name": "SVN",
   "description": "%plugin.description%",
-  "version": "1.2.1",
+  "version": "1.2.2",
   "winc": ">=0.3.798",
   "license": "MIT",
   "permissions": [
@@ -258,14 +258,33 @@
       {
         "id": "info",
         "title": "%cmd.info%",
+        "command": "winc-svn-ui",
+        "env": {
+          "SVN_PLUGIN_LANGUAGE": "${setting:messageLanguage}",
+          "SVN_PANEL_THEME": "${setting:panelTheme}"
+        },
+        "args": [
+          "${plugin:dir}/svn_ui.py", "panel", "info",
+          "${plugin:dir}/svn_panel.py", "${plugin:dir}/panel_data.py"
+        ],
+        "shell": false,
+        "cwd": "${project:root}",
+        "save": "none",
+        "in": "background",
+        "output": {"to": "notify", "title": false},
+        "when": {"projectFiles": [".svn"], "remote": false}
+      },
+      {
+        "id": "info-remote",
+        "title": "%cmd.info%",
         "command": "svn",
         "args": ["info", "--", "."],
         "shell": false,
         "cwd": "${project:root}",
         "save": "none",
         "in": "background",
-        "output": "popup",
-        "when": {"projectFiles": [".svn"]}
+        "output": "newDocument",
+        "when": {"projectFiles": [".svn"], "remote": true}
       },
       {
         "id": "authenticate",
@@ -914,7 +933,14 @@
         "where": "statusBar",
         "title": "%button.info%",
         "icon": "winc:git-branch",
-        "when": {"projectFiles": [".svn"]}
+        "when": {"projectFiles": [".svn"], "remote": false}
+      },
+      {
+        "command": "info-remote",
+        "where": "statusBar",
+        "title": "%button.info%",
+        "icon": "winc:git-branch",
+        "when": {"projectFiles": [".svn"], "remote": true}
       }
     ],
     "menus": [

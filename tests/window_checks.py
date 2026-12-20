@@ -39,20 +39,27 @@ class WindowTests(WorkingCopyCase):
         temp.mkdir()
         env = dict(self.command(command, language="zh-CN")[2],
                    TMPDIR=str(temp), TMP=str(temp), TEMP=str(temp))
-        process = subprocess.Popen(self.args(command), cwd=self.wc, env=env)
+        args = self.args(command)
+        if command == "info":
+            # Own the long-lived process so the test can close it. Invoke the
+            # second click through the normal short-lived status-bar command.
+            args.insert(1, "--info-window")
+        process = subprocess.Popen(args, cwd=self.wc, env=env, stdout=subprocess.PIPE)
         try:
             deadline = time.monotonic() + 12
             while not any(temp.glob("winc-svn-panel-*/*")):
                 self.assertIsNone(process.poll(), command)
                 self.assertLess(time.monotonic(), deadline, command)
                 time.sleep(.1)
-            subprocess.run(self.args(second), cwd=self.wc, env=env, check=True, timeout=10)
+            subprocess.run(self.args(second), cwd=self.wc, env=env, check=True, timeout=10, capture_output=True)
             time.sleep(.6)
             self.assertIsNone(process.poll(), command)
         finally:
             if process.poll() is None:
                 process.terminate()
-            process.wait(timeout=10)
+            output, _ = process.communicate(timeout=10)
+        if command == "info":
+            self.assertEqual(output.strip(), b"ready")
 
     def test_packaged_windows(self):
         self.write(FILE, "modified\n")
@@ -60,6 +67,7 @@ class WindowTests(WorkingCopyCase):
         self.check_window("open-panel", "focus-commit")
         self.check_window("log", "log-search")
         self.check_window("history", "history")
+        self.check_window("info", "info")
 
 
 if __name__ == "__main__":

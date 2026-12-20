@@ -2,6 +2,7 @@
 
 mod bridge;
 mod history;
+mod info;
 mod staging;
 #[cfg(test)]
 mod tests;
@@ -10,6 +11,7 @@ mod view;
 use bridge::{Bridge, Config, Reply};
 use cpui::{App, AppControl, IconName, Key, Shortcut, Ui, Window};
 use history::History;
+use info::Info;
 use serde_json::Value;
 use staging::Stage;
 use std::sync::mpsc::Sender;
@@ -18,6 +20,7 @@ use view::{Diff, Prompt, options};
 enum Screen {
     Stage(Stage),
     History(History),
+    Info(Info),
 }
 
 /// UI events produce requests. The worker never accesses a CPUI widget.
@@ -65,6 +68,7 @@ impl Actions {
         match self.busy.as_deref() {
             Some("commit") => c.t("panel.committing"),
             Some("log") => c.t("log.loading"),
+            Some("info") => c.t("info.loading"),
             Some("diff" | "preview") => c.t("ui.loadingDiff"),
             Some("refresh") => c.t("panel.loading"),
             Some(_) => c.t("panel.saving"),
@@ -101,6 +105,7 @@ impl Desktop {
             match &mut self.screen {
                 Screen::Stage(s) => s.focus(edit),
                 Screen::History(h) => h.focus(edit),
+                Screen::Info(i) => i.focus(),
             }
             return Ok(());
         }
@@ -113,13 +118,17 @@ impl Desktop {
                 match &mut self.screen {
                     Screen::Stage(s) => s.failed(op),
                     Screen::History(h) => h.failed = true,
+                    Screen::Info(i) => {
+                        i.failed(error);
+                        return Ok(());
+                    }
                 }
             }
             a.error(error);
         } else if matches!(op, "preview" | "diff") {
             let title = match &self.screen {
-                Screen::Stage(_) => cfg.t("action.preview").to_owned(),
                 Screen::History(h) => h.diff_title.clone(),
+                _ => cfg.t("action.preview").to_owned(),
             };
             let content: String = serde_json::from_value(message.data)?;
             self.preview = Some(Diff::new(&title, content));
@@ -132,6 +141,7 @@ impl Desktop {
             match &mut self.screen {
                 Screen::Stage(s) => s.reply(cfg, a, op, message.data)?,
                 Screen::History(h) => h.reply(message.data)?,
+                Screen::Info(i) => i.reply(message.data)?,
             }
         }
         Ok(())
@@ -186,6 +196,7 @@ impl App for Desktop {
         match &mut self.screen {
             Screen::Stage(s) => s.ui(ui, cfg, a),
             Screen::History(h) => h.ui(ui, cfg, a),
+            Screen::Info(i) => i.ui(ui, cfg, a),
         }
         if let Some(prompt) = &a.prompt
             && let Some(answer) = prompt.draw(ui, cfg, a.busy.is_some() || a.offline)
@@ -207,7 +218,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         return Ok(());
     };
     let actions = Actions::new(bridge.send.clone());
-    let (screen, options) = if cfg.is_log() {
+    let (screen, options) = if cfg.focus == "info" {
+        let title = format!("{} · {}", cfg.t("info.title"), cfg.project);
+        (
+            Screen::Info(Info::new()),
+            options(&cfg, &title).size(760, 508).min_size(470, 270),
+        )
+    } else if cfg.is_log() {
         let label = if cfg.target == "." {
             &cfg.project
         } else {

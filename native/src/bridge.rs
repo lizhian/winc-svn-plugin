@@ -46,6 +46,7 @@ pub struct Bridge {
     pub events: Receiver<Reply>,
     reader: Option<BufReader<ChildStdout>>,
     inbox: Sender<Reply>,
+    standalone: bool,
 }
 
 fn python() -> io::Result<Command> {
@@ -77,13 +78,15 @@ impl Bridge {
                 inbox,
                 events,
                 reader: None,
+                standalone: false,
             },
             requests,
         )
     }
 
     pub fn start() -> io::Result<Option<(Config, Self)>> {
-        let mut args = env::args_os().skip(1);
+        let mut args = env::args_os().skip(1).peekable();
+        let standalone = args.next_if(|s| s == "--info-window").is_some();
         let script = args
             .next()
             .ok_or_else(|| io::Error::other("Missing svn_ui.py"))?;
@@ -92,6 +95,10 @@ impl Bridge {
             || args.next().as_deref() != Some("panel".as_ref())
         {
             return Err(io::Error::other("Invalid Winc SVN command"));
+        }
+        if !standalone && args.peek().is_some_and(|s| s == "info") {
+            launch_info()?;
+            return Ok(None);
         }
         let mut child = python()?
             .args(["-I", "-B", "-X", "utf8"])
@@ -130,6 +137,7 @@ impl Bridge {
                 events,
                 reader: Some(reader),
                 inbox,
+                standalone,
             },
         )))
     }
@@ -138,6 +146,10 @@ impl Bridge {
         let Some(reader) = self.reader.take() else {
             return;
         };
+        if self.standalone {
+            // The backend responded and CPUI has opened the main window.
+            let _ = writeln!(io::stdout(), "ready");
+        }
         let inbox = self.inbox.clone();
         thread::spawn(move || {
             for line in reader.lines() {
@@ -160,6 +172,26 @@ impl Bridge {
             wake.wake();
         });
     }
+}
+
+/// Winc treats another click on a running status button as Stop. Finish the
+/// launcher once the window is ready, or once an existing window was signalled.
+fn launch_info() -> io::Result<()> {
+    let mut window = Command::new(env::current_exe()?)
+        .arg("--info-window")
+        .args(env::args_os().skip(1))
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()?;
+    let mut ready = String::new();
+    BufReader::new(window.stdout.take().unwrap()).read_line(&mut ready)?;
+    if ready.trim() == "ready" || window.wait()?.success() {
+        return Ok(());
+    }
+    Err(io::Error::other(
+        "Could not open SVN information. Check Python and the graphical desktop.",
+    ))
 }
 
 /// A log window has its own lifetime and can be focused again by Winc.

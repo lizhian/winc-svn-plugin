@@ -9,6 +9,7 @@ struct Driver {
     ctx: Context,
     surface: Offscreen,
     requests: Receiver<Value>,
+    clipboard: Option<String>,
 }
 
 impl Driver {
@@ -24,7 +25,9 @@ impl Driver {
             ..Config::default()
         };
         let (bridge, requests) = Bridge::simulated();
-        let (screen, w, h) = if cfg.is_log() {
+        let (screen, w, h) = if focus == "info" {
+            (Screen::Info(Info::new()), 620., 390.)
+        } else if cfg.is_log() {
             (Screen::History(History::new(&cfg)), 958., 670.)
         } else {
             (Screen::Stage(Stage::new(&cfg)), 574., 770.)
@@ -40,14 +43,15 @@ impl Driver {
                 preview: None,
             },
             requests,
+            clipboard: None,
         };
         me.frame();
         assert_eq!(
             me.next()["op"],
-            if me.app.cfg.is_log() {
-                "log"
-            } else {
-                "refresh"
+            match me.app.screen {
+                Screen::Info(_) => "info",
+                Screen::History(_) => "log",
+                Screen::Stage(_) => "refresh",
             }
         );
         me
@@ -58,7 +62,9 @@ impl Driver {
         self.requests.try_recv().expect("missing request from CPUI")
     }
     fn frame(&mut self) {
-        self.ctx.frame(&mut self.surface, &mut self.app);
+        if let Some(text) = self.ctx.frame(&mut self.surface, &mut self.app).clipboard {
+            self.clipboard = Some(text);
+        }
     }
     fn reply(&mut self, data: Value) {
         let a = &mut self.app.actions;
@@ -66,6 +72,7 @@ impl Driver {
         match &mut self.app.screen {
             Screen::Stage(s) => s.reply(&self.app.cfg, a, &op, data).unwrap(),
             Screen::History(h) => h.reply(data).unwrap(),
+            Screen::Info(i) => i.reply(data).unwrap(),
         }
         self.frame();
         self.frame();
@@ -383,4 +390,62 @@ fn missing_file_is_never_deleted_by_a_checkbox_alone() {
     d.click(Role::Button, "Cancel");
     assert!(d.app.actions.prompt.is_none());
     assert!(d.requests.try_recv().is_err());
+}
+
+#[test]
+fn repository_info_is_selectable_read_only_and_copies_untruncated_text() {
+    let mut d = Driver::new("info");
+    let url = "https://svn.example.org/项目/trunk";
+    let report = format!(
+        "工作副本根目录: /项目\nURL: {url}\n{}Revision: 42\n\n",
+        "长路径与空格 @/".repeat(500)
+    );
+    assert!(report.len() > 4096);
+    d.reply(json!({"text":report, "url":url}));
+    d.ctx.input.shift = true;
+    d.key(Key::Right);
+    d.key(Key::Right);
+    d.ctx.input.shift = false;
+    d.key(Key::Copy);
+    assert_eq!(d.clipboard.take().as_deref(), Some("工作"));
+    d.ctx.input.text = "should not be inserted".into();
+    d.frame();
+    d.click(Role::Button, "Copy selection");
+    assert_eq!(d.clipboard.take().as_deref(), Some("工作"));
+    d.click(Role::Button, "Copy URL");
+    assert_eq!(d.clipboard.take().as_deref(), Some(url));
+    d.click(Role::Button, "Copy all");
+    assert_eq!(d.clipboard.take().as_deref(), Some(report.as_str()));
+    d.ctx.input.push_key(Key::Escape);
+    assert!(d.ctx.frame(&mut d.surface, &mut d.app).request_close);
+}
+
+#[test]
+fn repository_info_refocus_refreshes_and_errors_cannot_copy_a_previous_url() {
+    let mut d = Driver::new("info");
+    d.reply(json!({"text":"Old output\n", "url":"file:///old"}));
+    d.key(Key::SelectAll);
+    d.key(Key::Copy);
+    assert_eq!(d.clipboard.take().as_deref(), Some("Old output\n"));
+    let Screen::Info(info) = &mut d.app.screen else {
+        unreachable!()
+    };
+    info.focus();
+    d.frame();
+    assert_eq!(d.next()["op"], "info");
+    d.app.actions.busy = None;
+    let Screen::Info(info) = &mut d.app.screen else {
+        unreachable!()
+    };
+    info.failed("E155007".into());
+    d.frame();
+    d.click(Role::Button, "Copy URL");
+    assert!(d.clipboard.take().is_none());
+    assert!(d.requests.try_recv().is_err());
+    d.key(Key::F5);
+    assert_eq!(d.next()["op"], "info");
+    d.reply(json!({"text":"New output\n", "url":"file:///new"}));
+    d.click(Role::Button, "Copy URL");
+    assert_eq!(d.clipboard.take().as_deref(), Some("file:///new"));
+    assert!(d.app.close_requested(Window::MAIN));
 }

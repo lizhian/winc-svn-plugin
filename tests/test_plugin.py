@@ -107,7 +107,7 @@ class ManifestTests(unittest.TestCase):
             self.assertTrue(COMMANDS[command]["confirm"])
         self.assertEqual(COMMANDS["rollback"]["output"], "replaceDocument")
         self.assertFalse(INPUTS["message"]["remember"])
-        for cmd in ("open-panel", "focus-commit", "log", "log-search", "history"):
+        for cmd in ("open-panel", "focus-commit", "log", "log-search", "history", "info"):
             self.assertFalse(COMMANDS[cmd]["when"]["remote"])
             self.assertEqual(COMMANDS[cmd]["in"], "background")
             self.assertEqual(COMMANDS[cmd]["output"], {"to": "notify", "title": False})
@@ -115,6 +115,15 @@ class ManifestTests(unittest.TestCase):
             self.assertEqual(COMMANDS[cmd]["args"][:2], ["${plugin:dir}/svn_ui.py", "panel"])
             modules = [Path(p).name for p in COMMANDS[cmd]["args"] if p.endswith(".py")]
             self.assertCountEqual(modules, [p.name for p in PLUGIN.glob("*.py")])
+
+    def test_status_bar_does_not_depend_on_the_editor_caret(self):
+        buttons = [b for b in UI["buttons"] if b["where"] == "statusBar"]
+        self.assertEqual([(b["when"].get("remote"), b["command"]) for b in buttons],
+                         [(False, "info"), (True, "info-remote")])
+        self.assertEqual(COMMANDS["info"]["args"][2], "info")
+        self.assertEqual(COMMANDS["info"]["save"], "none")
+        self.assertEqual(COMMANDS["info-remote"]["output"], "newDocument")
+        self.assertTrue(COMMANDS["info-remote"]["when"]["remote"])
 
 
 class WorkingCopyCase(unittest.TestCase):
@@ -303,7 +312,7 @@ class WorkingCopyTests(WorkingCopyCase):
         self.invoke("checkout", url=self.url + "/trunk", parent=self.base, name="新目录@", ok=False)
         self.invoke("checkout", url=self.url, parent=self.base, name="../outside", ok=False)
         self.invoke("checkout", url="https://name:pass@example.org/repo", parent=self.base, name="no", ok=False)
-        self.assertIn("trunk", self.invoke("info"))
+        self.assertIn("trunk", self.invoke("info-remote"))
         self.invoke("cleanup")
         self.invoke("authenticate", url=self.url + "/trunk")
         self.invoke("check-updates")

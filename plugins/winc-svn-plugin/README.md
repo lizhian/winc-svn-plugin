@@ -12,13 +12,13 @@ Use Winc 0.3.798 or newer, the Subversion CLI (1.14 or newer recommended) and Py
 
 Verify `svn --version --quiet`, `python3 --version` (Windows uses `python`) and `winc --version` in Winc's terminal. Opening files from the picker and native two-way and three-way views require the Winc CLI.
 
-The staging, log and diff windows use Rust and CPUI on a graphical desktop. Choose the universal ZIP for macOS 13 or later, or the matching x64 ZIP for Windows or Linux. The archive includes the native executable. You can use it without installing Rust or Tk. Source checkouts require a build of `winc-svn-ui` on PATH.
+The staging, log, repository information and diff windows use Rust and CPUI on a graphical desktop. Choose the universal ZIP for macOS 13 or later, or the matching x64 ZIP for Windows or Linux. The archive includes the native executable. You can use it without installing Rust or Tk. Source checkouts require a build of `winc-svn-ui` on PATH.
 
 Close previous SVN windows. Enable Plugins and Terminal in Settings → Modules. In Settings → Plugins → Add Plugin, choose the plugin ZIP. Review the process permissions for SVN, the Python adapter and the bundled `bin/winc-svn-ui` executable (`.exe` on Windows). The window talks to the adapter through local pipes. The adapter calls SVN and Winc on demand. Disable **Use standalone staging and log windows** to use Winc dialogs for the shortcuts.
 
 ## Message language and Windows paths
 
-In Settings → Plugins → SVN, **Script message language** controls the window, helper errors and list labels. Auto uses the first nonempty value of `LC_ALL`, `LC_MESSAGES` and `LANG`, then the system locale. Chinese locales use Simplified Chinese. Other locales use English. Choose English or 简体中文 to override detection. SVN keeps its own output language and error codes. You can also choose a light or dark theme for both windows. Reopen the window for these settings to take effect.
+In Settings → Plugins → SVN, **Script message language** controls the window, helper errors and list labels. Auto uses the first nonempty value of `LC_ALL`, `LC_MESSAGES` and `LANG`, then the system locale. Chinese locales use Simplified Chinese. Other locales use English. Choose English or 简体中文 to override detection. SVN keeps its own output language and error codes. You can also choose a light or dark theme for the standalone windows. Reopen the window for these settings to take effect.
 
 On Windows the plugin locates `winc.exe` one directory above the installed `bin\winc.cmd` launcher. For a portable installation, add the folder containing `winc.exe` to PATH. Checkout supports Unicode destination folders. Some Windows SVN clients reject filenames outside the active code page with `E721113`. Use a client that supports the filename and check working copy status before retrying.
 
@@ -27,6 +27,16 @@ On Windows the plugin locates `winc.exe` one directory above the installed `bin\
 Open the local working copy root containing `.svn`. The toolbar has Changes, Diff, Commit and Update. The tab bar opens Log, and the status bar opens repository information. Search for SVN in the command palette for all commands.
 
 To start a new working copy, use **Check out repository** and enter the URL, parent folder and an unused folder name. Winc opens the new working copy on success. For private repositories, first run **Authenticate with repository** in the terminal. SVN manages its own authentication cache and certificate checks. Keep passwords out of URLs and messages. Background operations run non-interactively.
+
+## Repository information
+
+Click the SVN branch icon in the status bar or run **SVN: Show repository information**. The standalone CPUI window shows the complete `svn info` output for the local working copy root, even while the file tree or search box has focus. Remote workspaces open the output in a Winc text tab.
+
+- Drag to select text across lines. Use ⌘C / Ctrl+C, **Copy selection** or **Copy all**. The read-only report wraps long lines.
+- **Copy URL** copies the current working copy URL including the branch path. Select the Repository Root value in the report for the root URL.
+- Click the icon again to focus and refresh the same window. F5 and ⌘R / Ctrl+R also refresh it. Press Escape to close.
+
+## Shortcuts
 
 | Action | macOS | Windows / Linux |
 | --- | --- | --- |

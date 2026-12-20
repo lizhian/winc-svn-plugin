@@ -15,7 +15,7 @@ from urllib.parse import unquote
 
 import svn_ui as api
 from svn_ui import text
-from panel_data import Snapshot, add_folder, commit_checked, scan, set_checked, staged_scope
+from panel_data import add_folder, commit_checked, scan, set_checked, staged_scope
 
 
 @contextmanager
@@ -103,6 +103,19 @@ class Backend:
 
     def handle(self, request, cancelled):
         op = request["op"]
+        if op == "info":
+            # Preserve the human-readable report, including fields added by newer clients.
+            # The copy action must work independently of the client's output language.
+            report = api.svn("info", "--", ".", report=False)
+            try:
+                url = api.svn("info", "--show-item", "url", "--", ".", report=False).decode().strip()
+            except subprocess.CalledProcessError:
+                url = ""  # Older clients can still show and copy the complete report.
+            try:
+                content = report.decode("utf-8")
+            except UnicodeDecodeError:
+                content = report.decode("mbcs" if os.name == "nt" else "utf-8", "replace")
+            return {"text": content.replace("\r\n", "\n"), "url": url}
         if op == "log":
             return self.log(request, cancelled)
         if op == "diff":
@@ -150,7 +163,11 @@ class Backend:
 
 
 def serve(focus, target):
-    scope = "" if focus in ("files", "commit") else "\0log\0" + os.path.normcase(target)
+    scope = ""
+    if focus == "info":
+        scope = "\0info"
+    elif focus in ("log", "search", "history"):
+        scope = "\0log\0" + os.path.normcase(target)
     with window_session(focus, scope) as signal:
         if signal is None:
             print('{"reuse":true}', flush=True)

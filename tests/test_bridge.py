@@ -48,6 +48,20 @@ class BridgeTests(WorkingCopyCase):
         self.assertNotIn("error", reply)
         return reply["data"]
 
+    def test_repository_info_is_complete_and_reuses_only_its_own_window(self):
+        self.assertEqual(self.start("info")["focus"], "info")
+        for command in ("open-panel", "log"):
+            self.assertNotIn("reuse", json.loads(self.invoke(command, stdin=b"")))
+        self.assertEqual(self.request("info"), {
+            "text": self.svn("info", "--", "."),
+            "url": self.svn("info", "--show-item", "url", "--", ".").strip(),
+        })
+        self.assertTrue(json.loads(self.invoke("info", stdin=b""))["reuse"])
+        self.assertEqual(self.receive(), {"op": "focus", "data": False})
+        self.svn("copy", self.url + "/trunk", self.url + "/branches/dev", "-m", "branch")
+        self.svn("switch", self.url + "/branches/dev")
+        self.assertTrue(self.request("info")["url"].endswith("/branches/dev"))
+
     def test_focus_and_confirmed_paths(self):
         self.write(FILE, "selected\n")
         self.write("other.txt", "private\n")

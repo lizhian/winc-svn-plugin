@@ -24,7 +24,7 @@ with ZipFile(package) as archive:
     ]
     native = "${plugin:dir}/bin/winc-svn-ui" + (".exe" if system == "windows" else "")
     assert {cmd["id"] for cmd in ui["commands"] if cmd["command"] == native} == {
-        "open-panel", "focus-commit", "log", "log-search", "history"
+        "open-panel", "focus-commit", "log", "log-search", "history", "info"
     }
     assert {p["command"] for p in manifest["permissions"]} == {
         native, "svn", "python" if system == "windows" else "python3"
