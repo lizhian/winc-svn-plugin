@@ -8,8 +8,7 @@ use std::collections::{BTreeMap, HashSet};
 use std::path::Path;
 use std::time::{Duration, Instant};
 
-const STAGED: &str = "winc-staged";
-type Row = (String, String, String);
+use crate::svn::{Row, STAGED};
 
 #[derive(Deserialize)]
 struct File {

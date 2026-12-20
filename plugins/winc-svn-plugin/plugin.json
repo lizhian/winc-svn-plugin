@@ -5,16 +5,17 @@
   "id": "lizhian.svn",
   "name": "SVN",
   "description": "%plugin.description%",
-  "version": "1.2.3",
+  "version": "1.3.0",
   "winc": ">=0.3.798",
   "license": "MIT",
   "permissions": [
-    {"kind": "process", "command": "winc-svn-ui", "args": ["${plugin:dir}/svn_ui.py", "panel"]},
-    {"kind": "process", "command": "svn"},
-    {"kind": "process", "command": "python3", "args": ["-I", "-B", "-X", "utf8", "${plugin:dir}/svn_ui.py"]},
-    {"kind": "process", "command": "python", "args": ["-I", "-B", "-X", "utf8", "${plugin:dir}/svn_ui.py"]}
+    {"kind": "process", "command": "winc-svn-ui", "args": ["svn"]},
+    {"kind": "process", "command": "svn"}
   ],
-  "requires": [{"program": "svn", "message": "%requires.svn%", "url": "https://subversion.apache.org/packages.html"}],
+  "requires": [
+    {"program": "svn", "message": "%requires.svn%", "url": "https://subversion.apache.org/packages.html"},
+    {"program": "winc-svn-ui", "message": "%requires.ui%", "url": "https://github.com/lizhian/winc-svn-plugin/releases/tag/v1.3.0"}
+  ],
   "contributes": {
     "settings": [
       {
@@ -69,9 +70,9 @@
         "discover": {
           "auto": "select",
           "command": {
-            "command": {"default": "python3", "windows": "python"},
+            "command": "winc-svn-ui",
             "env": {"SVN_PLUGIN_LANGUAGE": "${setting:messageLanguage}"},
-            "args": ["-I", "-B", "-X", "utf8", "${plugin:dir}/svn_ui.py", "changes"],
+            "args": ["svn", "changes"],
             "shell": false,
             "cwd": "${project:root}"
           }
@@ -90,9 +91,9 @@
         "discover": {
           "auto": "staged",
           "command": {
-            "command": {"default": "python3", "windows": "python"},
+            "command": "winc-svn-ui",
             "env": {"SVN_PLUGIN_LANGUAGE": "${setting:messageLanguage}"},
-            "args": ["-I", "-B", "-X", "utf8", "${plugin:dir}/svn_ui.py", "scopes"],
+            "args": ["svn", "scopes"],
             "shell": false,
             "cwd": "${project:root}"
           }
@@ -116,9 +117,9 @@
         "discover": {
           "auto": "HEAD",
           "command": {
-            "command": {"default": "python3", "windows": "python"},
+            "command": "winc-svn-ui",
             "env": {"SVN_PLUGIN_LANGUAGE": "${setting:messageLanguage}"},
-            "args": ["-I", "-B", "-X", "utf8", "${plugin:dir}/svn_ui.py", "revisions", "${setting:logLimit}"],
+            "args": ["svn", "revisions", "${setting:logLimit}"],
             "shell": false,
             "cwd": "${project:root}"
           }
@@ -174,16 +175,12 @@
         "id": "open-panel",
         "title": "%cmd.open-panel%",
         "command": "winc-svn-ui",
-        "requires": [{"program": "winc-svn-ui", "message": "%requires.ui%", "url": "https://github.com/lizhian/winc-svn-plugin/releases/tag/v1.2.3"}],
         "env": {
           "SVN_PLUGIN_LANGUAGE": "${setting:messageLanguage}",
           "SVN_PANEL_THEME": "${setting:panelTheme}",
           "SVN_PANEL_LOG_LIMIT": "${setting:logLimit}"
         },
-        "args": [
-          "${plugin:dir}/svn_ui.py", "panel", "files",
-          "${plugin:dir}/svn_panel.py", "${plugin:dir}/panel_data.py"
-        ],
+        "args": ["svn", "panel", "files"],
         "shell": false,
         "cwd": "${project:root}",
         "save": "none",
@@ -195,16 +192,12 @@
         "id": "focus-commit",
         "title": "%cmd.focus-commit%",
         "command": "winc-svn-ui",
-        "requires": [{"program": "winc-svn-ui", "message": "%requires.ui%", "url": "https://github.com/lizhian/winc-svn-plugin/releases/tag/v1.2.3"}],
         "env": {
           "SVN_PLUGIN_LANGUAGE": "${setting:messageLanguage}",
           "SVN_PANEL_THEME": "${setting:panelTheme}",
           "SVN_PANEL_LOG_LIMIT": "${setting:logLimit}"
         },
-        "args": [
-          "${plugin:dir}/svn_ui.py", "panel", "commit",
-          "${plugin:dir}/svn_panel.py", "${plugin:dir}/panel_data.py"
-        ],
+        "args": ["svn", "panel", "commit"],
         "shell": false,
         "cwd": "${project:root}",
         "save": "all",
@@ -261,15 +254,11 @@
         "id": "info",
         "title": "%cmd.info%",
         "command": "winc-svn-ui",
-        "requires": [{"program": "winc-svn-ui", "message": "%requires.ui%", "url": "https://github.com/lizhian/winc-svn-plugin/releases/tag/v1.2.3"}],
         "env": {
           "SVN_PLUGIN_LANGUAGE": "${setting:messageLanguage}",
           "SVN_PANEL_THEME": "${setting:panelTheme}"
         },
-        "args": [
-          "${plugin:dir}/svn_ui.py", "panel", "info",
-          "${plugin:dir}/svn_panel.py", "${plugin:dir}/panel_data.py"
-        ],
+        "args": ["svn", "panel", "info"],
         "shell": false,
         "cwd": "${project:root}",
         "save": "none",
@@ -316,14 +305,10 @@
       {
         "id": "checkout",
         "title": "%cmd.checkout%",
-        "command": {"default": "python3", "windows": "python"},
+        "command": "winc-svn-ui",
         "env": {"SVN_PLUGIN_LANGUAGE": "${setting:messageLanguage}"},
         "args": [
-          "-I",
-          "-B",
-          "-X",
-          "utf8",
-          "${plugin:dir}/svn_ui.py",
+          "svn",
           "checkout",
           "${input:url}",
           "${input:parent}",
@@ -364,9 +349,9 @@
       {
         "id": "compare",
         "title": "%cmd.compare%",
-        "command": {"default": "python3", "windows": "python"},
+        "command": "winc-svn-ui",
         "env": {"SVN_PLUGIN_LANGUAGE": "${setting:messageLanguage}"},
-        "args": ["-I", "-B", "-X", "utf8", "${plugin:dir}/svn_ui.py", "compare", "${file:path}", "BASE"],
+        "args": ["svn", "compare", "${file:path}", "BASE"],
         "shell": false,
         "cwd": "${project:root}",
         "save": "none",
@@ -378,9 +363,9 @@
       {
         "id": "compare-prev",
         "title": "%cmd.compare-prev%",
-        "command": {"default": "python3", "windows": "python"},
+        "command": "winc-svn-ui",
         "env": {"SVN_PLUGIN_LANGUAGE": "${setting:messageLanguage}"},
-        "args": ["-I", "-B", "-X", "utf8", "${plugin:dir}/svn_ui.py", "compare", "${file:path}", "PREV"],
+        "args": ["svn", "compare", "${file:path}", "PREV"],
         "shell": false,
         "cwd": "${project:root}",
         "save": "none",
@@ -392,9 +377,9 @@
       {
         "id": "compare-revision",
         "title": "%cmd.compare-revision%",
-        "command": {"default": "python3", "windows": "python"},
+        "command": "winc-svn-ui",
         "env": {"SVN_PLUGIN_LANGUAGE": "${setting:messageLanguage}"},
-        "args": ["-I", "-B", "-X", "utf8", "${plugin:dir}/svn_ui.py", "compare", "${file:path}", "${input:number}"],
+        "args": ["svn", "compare", "${file:path}", "${input:number}"],
         "shell": false,
         "cwd": "${project:root}",
         "save": "none",
@@ -406,9 +391,9 @@
       {
         "id": "open-selected",
         "title": "%cmd.open-selected%",
-        "command": {"default": "python3", "windows": "python"},
+        "command": "winc-svn-ui",
         "env": {"SVN_PLUGIN_LANGUAGE": "${setting:messageLanguage}"},
-        "args": ["-I", "-B", "-X", "utf8", "${plugin:dir}/svn_ui.py", "selected-open", "${input:changed}"],
+        "args": ["svn", "selected-open", "${input:changed}"],
         "shell": false,
         "cwd": "${project:root}",
         "save": "none",
@@ -420,9 +405,9 @@
       {
         "id": "diff-selected",
         "title": "%cmd.diff-selected%",
-        "command": {"default": "python3", "windows": "python"},
+        "command": "winc-svn-ui",
         "env": {"SVN_PLUGIN_LANGUAGE": "${setting:messageLanguage}"},
-        "args": ["-I", "-B", "-X", "utf8", "${plugin:dir}/svn_ui.py", "selected-compare", "${input:changed}", "BASE"],
+        "args": ["svn", "selected-compare", "${input:changed}", "BASE"],
         "shell": false,
         "cwd": "${project:root}",
         "save": "none",
@@ -434,9 +419,9 @@
       {
         "id": "stage-selected",
         "title": "%cmd.stage-selected%",
-        "command": {"default": "python3", "windows": "python"},
+        "command": "winc-svn-ui",
         "env": {"SVN_PLUGIN_LANGUAGE": "${setting:messageLanguage}"},
-        "args": ["-I", "-B", "-X", "utf8", "${plugin:dir}/svn_ui.py", "selected-stage", "${input:changed}"],
+        "args": ["svn", "selected-stage", "${input:changed}"],
         "shell": false,
         "cwd": "${project:root}",
         "save": "none",
@@ -447,9 +432,9 @@
       {
         "id": "unstage-selected",
         "title": "%cmd.unstage-selected%",
-        "command": {"default": "python3", "windows": "python"},
+        "command": "winc-svn-ui",
         "env": {"SVN_PLUGIN_LANGUAGE": "${setting:messageLanguage}"},
-        "args": ["-I", "-B", "-X", "utf8", "${plugin:dir}/svn_ui.py", "selected-unstage", "${input:changed}"],
+        "args": ["svn", "selected-unstage", "${input:changed}"],
         "shell": false,
         "cwd": "${project:root}",
         "save": "none",
@@ -460,9 +445,9 @@
       {
         "id": "stage",
         "title": "%cmd.stage%",
-        "command": {"default": "python3", "windows": "python"},
+        "command": "winc-svn-ui",
         "env": {"SVN_PLUGIN_LANGUAGE": "${setting:messageLanguage}"},
-        "args": ["-I", "-B", "-X", "utf8", "${plugin:dir}/svn_ui.py", "stage", "${file:path}"],
+        "args": ["svn", "stage", "${file:path}"],
         "shell": false,
         "cwd": "${project:root}",
         "save": "file",
@@ -473,9 +458,9 @@
       {
         "id": "stage-all",
         "title": "%cmd.stage-all%",
-        "command": {"default": "python3", "windows": "python"},
+        "command": "winc-svn-ui",
         "env": {"SVN_PLUGIN_LANGUAGE": "${setting:messageLanguage}"},
-        "args": ["-I", "-B", "-X", "utf8", "${plugin:dir}/svn_ui.py", "stage-all"],
+        "args": ["svn", "stage-all"],
         "shell": false,
         "cwd": "${project:root}",
         "save": "all",
@@ -486,9 +471,9 @@
       {
         "id": "unstage",
         "title": "%cmd.unstage%",
-        "command": {"default": "python3", "windows": "python"},
+        "command": "winc-svn-ui",
         "env": {"SVN_PLUGIN_LANGUAGE": "${setting:messageLanguage}"},
-        "args": ["-I", "-B", "-X", "utf8", "${plugin:dir}/svn_ui.py", "unstage", "${file:path}"],
+        "args": ["svn", "unstage", "${file:path}"],
         "shell": false,
         "cwd": "${project:root}",
         "save": "none",
@@ -511,9 +496,9 @@
       {
         "id": "preview",
         "title": "%cmd.preview%",
-        "command": {"default": "python3", "windows": "python"},
+        "command": "winc-svn-ui",
         "env": {"SVN_PLUGIN_LANGUAGE": "${setting:messageLanguage}"},
-        "args": ["-I", "-B", "-X", "utf8", "${plugin:dir}/svn_ui.py", "preview", "${input:scope}"],
+        "args": ["svn", "preview", "${input:scope}"],
         "shell": false,
         "cwd": "${project:root}",
         "save": "all",
@@ -524,9 +509,9 @@
       {
         "id": "commit",
         "title": "%cmd.commit%",
-        "command": {"default": "python3", "windows": "python"},
+        "command": "winc-svn-ui",
         "env": {"SVN_PLUGIN_LANGUAGE": "${setting:messageLanguage}"},
-        "args": ["-I", "-B", "-X", "utf8", "${plugin:dir}/svn_ui.py", "commit", "${input:scope}", "${input:message}"],
+        "args": ["svn", "commit", "${input:scope}", "${input:message}"],
         "shell": false,
         "cwd": "${project:root}",
         "save": "all",
@@ -563,9 +548,9 @@
       {
         "id": "revert-selected",
         "title": "%cmd.revert-selected%",
-        "command": {"default": "python3", "windows": "python"},
+        "command": "winc-svn-ui",
         "env": {"SVN_PLUGIN_LANGUAGE": "${setting:messageLanguage}"},
-        "args": ["-I", "-B", "-X", "utf8", "${plugin:dir}/svn_ui.py", "selected-revert", "${input:changed}"],
+        "args": ["svn", "selected-revert", "${input:changed}"],
         "shell": false,
         "cwd": "${project:root}",
         "save": "none",
@@ -577,9 +562,9 @@
       {
         "id": "revert",
         "title": "%cmd.revert%",
-        "command": {"default": "python3", "windows": "python"},
+        "command": "winc-svn-ui",
         "env": {"SVN_PLUGIN_LANGUAGE": "${setting:messageLanguage}"},
-        "args": ["-I", "-B", "-X", "utf8", "${plugin:dir}/svn_ui.py", "revert", "${file:path}"],
+        "args": ["svn", "revert", "${file:path}"],
         "shell": false,
         "cwd": "${project:root}",
         "save": "none",
@@ -591,9 +576,9 @@
       {
         "id": "rollback",
         "title": "%cmd.rollback%",
-        "command": {"default": "python3", "windows": "python"},
+        "command": "winc-svn-ui",
         "env": {"SVN_PLUGIN_LANGUAGE": "${setting:messageLanguage}"},
-        "args": ["-I", "-B", "-X", "utf8", "${plugin:dir}/svn_ui.py", "rollback", "${file:path}", "${file:line}"],
+        "args": ["svn", "rollback", "${file:path}", "${file:line}"],
         "shell": false,
         "cwd": "${project:root}",
         "save": "none",
@@ -607,16 +592,12 @@
         "id": "log",
         "title": "%cmd.log%",
         "command": "winc-svn-ui",
-        "requires": [{"program": "winc-svn-ui", "message": "%requires.ui%", "url": "https://github.com/lizhian/winc-svn-plugin/releases/tag/v1.2.3"}],
         "env": {
           "SVN_PLUGIN_LANGUAGE": "${setting:messageLanguage}",
           "SVN_PANEL_THEME": "${setting:panelTheme}",
           "SVN_PANEL_LOG_LIMIT": "${setting:logLimit}"
         },
-        "args": [
-          "${plugin:dir}/svn_ui.py", "panel", "log",
-          "${plugin:dir}/svn_panel.py", "${plugin:dir}/panel_data.py"
-        ],
+        "args": ["svn", "panel", "log"],
         "shell": false,
         "cwd": "${project:root}",
         "save": "none",
@@ -640,16 +621,12 @@
         "id": "log-search",
         "title": "%cmd.log-search%",
         "command": "winc-svn-ui",
-        "requires": [{"program": "winc-svn-ui", "message": "%requires.ui%", "url": "https://github.com/lizhian/winc-svn-plugin/releases/tag/v1.2.3"}],
         "env": {
           "SVN_PLUGIN_LANGUAGE": "${setting:messageLanguage}",
           "SVN_PANEL_THEME": "${setting:panelTheme}",
           "SVN_PANEL_LOG_LIMIT": "${setting:logLimit}"
         },
-        "args": [
-          "${plugin:dir}/svn_ui.py", "panel", "search",
-          "${plugin:dir}/svn_panel.py", "${plugin:dir}/panel_data.py"
-        ],
+        "args": ["svn", "panel", "search"],
         "shell": false,
         "cwd": "${project:root}",
         "save": "none",
@@ -672,9 +649,9 @@
       {
         "id": "revision",
         "title": "%cmd.revision%",
-        "command": {"default": "python3", "windows": "python"},
+        "command": "winc-svn-ui",
         "env": {"SVN_PLUGIN_LANGUAGE": "${setting:messageLanguage}"},
-        "args": ["-I", "-B", "-X", "utf8", "${plugin:dir}/svn_ui.py", "revision", "${input:revision}"],
+        "args": ["svn", "revision", "${input:revision}"],
         "shell": false,
         "cwd": "${project:root}",
         "save": "none",
@@ -685,9 +662,9 @@
       {
         "id": "revision-diff",
         "title": "%cmd.revision-diff%",
-        "command": {"default": "python3", "windows": "python"},
+        "command": "winc-svn-ui",
         "env": {"SVN_PLUGIN_LANGUAGE": "${setting:messageLanguage}"},
-        "args": ["-I", "-B", "-X", "utf8", "${plugin:dir}/svn_ui.py", "revision-diff", "${input:revision}"],
+        "args": ["svn", "revision-diff", "${input:revision}"],
         "shell": false,
         "cwd": "${project:root}",
         "save": "none",
@@ -699,16 +676,12 @@
         "id": "history",
         "title": "%cmd.history%",
         "command": "winc-svn-ui",
-        "requires": [{"program": "winc-svn-ui", "message": "%requires.ui%", "url": "https://github.com/lizhian/winc-svn-plugin/releases/tag/v1.2.3"}],
         "env": {
           "SVN_PLUGIN_LANGUAGE": "${setting:messageLanguage}",
           "SVN_PANEL_THEME": "${setting:panelTheme}",
           "SVN_PANEL_LOG_LIMIT": "${setting:logLimit}"
         },
-        "args": [
-          "${plugin:dir}/svn_ui.py", "panel", "history", "${file:path}",
-          "${plugin:dir}/svn_panel.py", "${plugin:dir}/panel_data.py"
-        ],
+        "args": ["svn", "panel", "history", "${file:path}"],
         "shell": false,
         "cwd": "${project:root}",
         "save": "none",
@@ -777,9 +750,9 @@
       {
         "id": "merge",
         "title": "%cmd.merge%",
-        "command": {"default": "python3", "windows": "python"},
+        "command": "winc-svn-ui",
         "env": {"SVN_PLUGIN_LANGUAGE": "${setting:messageLanguage}"},
-        "args": ["-I", "-B", "-X", "utf8", "${plugin:dir}/svn_ui.py", "merge", "${file:path}"],
+        "args": ["svn", "merge", "${file:path}"],
         "shell": false,
         "cwd": "${project:root}",
         "save": "file",
@@ -791,9 +764,9 @@
       {
         "id": "resolve",
         "title": "%cmd.resolve%",
-        "command": {"default": "python3", "windows": "python"},
+        "command": "winc-svn-ui",
         "env": {"SVN_PLUGIN_LANGUAGE": "${setting:messageLanguage}"},
-        "args": ["-I", "-B", "-X", "utf8", "${plugin:dir}/svn_ui.py", "resolve", "${file:path}"],
+        "args": ["svn", "resolve", "${file:path}"],
         "shell": false,
         "cwd": "${project:root}",
         "save": "file",
@@ -817,9 +790,9 @@
       {
         "id": "create-branch",
         "title": "%cmd.create-branch%",
-        "command": {"default": "python3", "windows": "python"},
+        "command": "winc-svn-ui",
         "env": {"SVN_PLUGIN_LANGUAGE": "${setting:messageLanguage}"},
-        "args": ["-I", "-B", "-X", "utf8", "${plugin:dir}/svn_ui.py", "branch", "${input:branch}", "${input:message}"],
+        "args": ["svn", "branch", "${input:branch}", "${input:message}"],
         "shell": false,
         "cwd": "${project:root}",
         "save": "none",

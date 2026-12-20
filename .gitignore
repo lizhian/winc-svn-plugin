@@ -1,7 +1,4 @@
 .DS_Store
-__pycache__/
-*.py[cod]
-.venv/
 /dist/
 /winc-svn-plugin-*.zip
 /native/target/

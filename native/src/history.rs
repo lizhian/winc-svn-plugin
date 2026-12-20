@@ -4,30 +4,7 @@ use cpui::{Font, IconName as I, Key, Scrollbar, Shortcut, TableColumn as Col, Ui
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-type Change = (String, String, String, String);
-
-#[derive(Deserialize)]
-struct Entry {
-    revision: u64,
-    author: String,
-    date: String,
-    message: String,
-    paths: Vec<Change>,
-    selected: Option<usize>,
-}
-
-impl Entry {
-    fn matches(&self, query: &str) -> bool {
-        query.is_empty()
-            || format!("r{}", self.revision).contains(query)
-            || self.author.to_lowercase().contains(query)
-            || self.message.to_lowercase().contains(query)
-            || self
-                .paths
-                .iter()
-                .any(|p| p.1.to_lowercase().contains(query))
-    }
-}
+use crate::svn::Entry;
 
 #[derive(Deserialize)]
 struct Page {

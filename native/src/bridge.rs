@@ -1,19 +1,23 @@
-//! Only the bundled Python adapter talks to SVN. Each line is one UTF-8 JSON message.
+//! CPUI communicates with the SVN worker through in-process channels.
+use crate::svn::{Backend, STRINGS, Svn};
+use anyhow::{Result, bail, ensure};
 use cpui::Waker;
-use serde::Deserialize;
 use serde_json::Value;
 use std::collections::HashMap;
 use std::env;
-use std::io::{self, BufRead, BufReader, Write};
+use std::fs::{self, File, OpenOptions};
+use std::hash::{DefaultHasher, Hash, Hasher};
+use std::io::{self, BufRead, BufReader, Read, Seek, Write};
 use std::path::Path;
-use std::process::{ChildStdout, Command, Stdio};
-use std::sync::mpsc::{self, Receiver, Sender};
+use std::process::{Command, Stdio};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
 use std::thread;
+use std::time::Duration;
 
-#[derive(Default, Deserialize)]
-#[serde(default)]
+#[derive(Default)]
 pub struct Config {
-    pub reuse: bool,
     pub project: String,
     pub focus: String,
     pub target: String,
@@ -33,153 +37,297 @@ impl Config {
     }
 }
 
-#[derive(Deserialize)]
 pub struct Reply {
     pub op: String,
-    #[serde(default)]
     pub data: Value,
     pub error: Option<String>,
+}
+
+#[derive(Clone)]
+struct Replies {
+    inbox: Sender<Reply>,
+    wake: Waker,
+}
+
+impl Replies {
+    fn send(&self, op: &str, result: Result<Value>) {
+        let (data, error) = match result {
+            Ok(value) => (value, None),
+            Err(error) => (Value::Null, Some(error.to_string())),
+        };
+        if self
+            .inbox
+            .send(Reply {
+                op: op.into(),
+                data,
+                error,
+            })
+            .is_ok()
+        {
+            self.wake.wake();
+        }
+    }
+}
+
+/// One owner per working copy, screen and history target. Windows locks the
+/// entire file, so keep the single-byte focus signal separate from the lock.
+pub(super) struct Session {
+    lock: File,
+    signal: File,
+}
+
+impl Drop for Session {
+    fn drop(&mut self) {
+        // A concurrent fork may briefly keep a copy of the descriptor until exec.
+        // Release ownership now rather than waiting for the last descriptor to close.
+        let _ = self.lock.unlock();
+    }
+}
+
+impl Session {
+    pub(super) fn open(root: &Path, focus: &str, target: &str) -> Result<Option<Self>> {
+        let builder = fs::DirBuilder::new();
+        #[cfg(unix)]
+        let (builder, folder) = {
+            use std::os::unix::fs::DirBuilderExt;
+            let mut builder = builder;
+            builder.mode(0o700);
+            // SAFETY: getuid has no preconditions.
+            (
+                builder,
+                env::temp_dir().join(format!("winc-svn-panel-{}", unsafe { libc::getuid() })),
+            )
+        };
+        #[cfg(windows)]
+        let folder = env::temp_dir().join("winc-svn-panel-local");
+        if let Err(e) = builder.create(&folder)
+            && e.kind() != io::ErrorKind::AlreadyExists
+        {
+            return Err(e.into());
+        }
+        let meta = folder.symlink_metadata()?;
+        ensure!(meta.is_dir(), "Invalid window lock directory");
+        let mut options = OpenOptions::new();
+        options.read(true).write(true).create(true).truncate(false);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
+            // SAFETY: getuid has no preconditions.
+            ensure!(
+                meta.uid() == unsafe { libc::getuid() } && meta.mode() & 0o077 == 0,
+                "Unsafe window lock directory"
+            );
+            options.mode(0o600).custom_flags(libc::O_NOFOLLOW);
+        }
+        let kind = match focus {
+            "info" => "info",
+            "log" | "search" | "history" => "log",
+            _ => "stage",
+        };
+        let mut key = DefaultHasher::new();
+        let root = root.to_string_lossy();
+        if cfg!(windows) {
+            (root.to_lowercase(), kind, target.to_lowercase()).hash(&mut key);
+        } else {
+            (root, kind, target).hash(&mut key);
+        }
+        let path = folder.join(format!("{:016x}", key.finish()));
+        let lock = options.open(path.with_extension("lock"))?;
+        let mut signal = options.open(path.with_extension("focus"))?;
+        match lock.try_lock() {
+            Ok(()) => {
+                signal.set_len(0)?;
+                Ok(Some(Self { lock, signal }))
+            }
+            Err(fs::TryLockError::WouldBlock) => {
+                signal.write_all(if matches!(focus, "commit" | "search") {
+                    b"K"
+                } else {
+                    b"0"
+                })?;
+                Ok(None)
+            }
+            Err(fs::TryLockError::Error(e)) => Err(e.into()),
+        }
+    }
+
+    pub(super) fn focus(&mut self) -> io::Result<Option<bool>> {
+        self.signal.rewind()?;
+        let mut key = [0];
+        if self.signal.read(&mut key)? == 0 {
+            return Ok(None);
+        }
+        self.signal.set_len(0)?;
+        Ok(Some(key[0] == b'K'))
+    }
+}
+
+struct Worker {
+    backend: Backend,
+    session: Session,
+    requests: Receiver<Value>,
+    inbox: Sender<Reply>,
+    standalone: bool,
 }
 
 pub struct Bridge {
     pub send: Sender<Value>,
     pub events: Receiver<Reply>,
-    reader: Option<BufReader<ChildStdout>>,
-    inbox: Sender<Reply>,
-    standalone: bool,
-}
-
-fn python() -> io::Result<Command> {
-    #[cfg(not(windows))]
-    return Ok(Command::new("python3"));
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        // Never search the open working copy for python.exe.
-        let program = env::split_paths(&env::var_os("PATH").unwrap_or_default())
-            .filter(|p| p.is_absolute())
-            .map(|p| p.join("python.exe"))
-            .find(|p| p.is_file())
-            .ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, "python.exe"))?;
-        let mut cmd = Command::new(program);
-        cmd.creation_flags(0x08000000); // CREATE_NO_WINDOW
-        Ok(cmd)
-    }
+    worker: Option<Worker>,
 }
 
 impl Bridge {
     #[cfg(test)]
     pub fn simulated() -> (Self, Receiver<Value>) {
         let (send, requests) = mpsc::channel();
-        let (inbox, events) = mpsc::channel();
+        let (_, events) = mpsc::channel();
         (
             Self {
                 send,
-                inbox,
                 events,
-                reader: None,
-                standalone: false,
+                worker: None,
             },
             requests,
         )
     }
 
-    pub fn start() -> io::Result<Option<(Config, Self)>> {
-        let mut args = env::args_os().skip(1).peekable();
-        let standalone = args.next_if(|s| s == "--info-window").is_some();
-        let script = args
-            .next()
-            .ok_or_else(|| io::Error::other("Missing svn_ui.py"))?;
-        if !Path::new(&script).is_absolute()
-            || Path::new(&script).file_name() != Some("svn_ui.py".as_ref())
-            || args.next().as_deref() != Some("panel".as_ref())
-        {
-            return Err(io::Error::other("Invalid Winc SVN command"));
-        }
-        if !standalone && args.peek().is_some_and(|s| s == "info") {
+    pub fn start(
+        svn: Svn,
+        root: &Path,
+        args: &[&str],
+        standalone: bool,
+    ) -> Result<Option<(Config, Self)>> {
+        let (focus, target) = match args {
+            [focus @ ("info" | "log" | "search" | "files" | "commit")] => (*focus, ".".into()),
+            ["history", file] => ("history", svn.local_path(file)?),
+            _ => bail!("Invalid SVN window"),
+        };
+        if focus == "info" && !standalone {
             launch_info()?;
             return Ok(None);
         }
-        let mut child = python()?
-            .args(["-I", "-B", "-X", "utf8"])
-            .arg(script)
-            .arg("panel")
-            .args(args)
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .spawn()?;
-        let mut reader = BufReader::new(child.stdout.take().unwrap());
-        let mut hello = String::new();
-        if reader.read_line(&mut hello)? == 0 {
-            return Err(io::Error::other(format!("SVN backend: {}", child.wait()?)));
-        }
-        let config: Config = serde_json::from_str(&hello)?;
-        if config.reuse {
-            child.wait()?;
+        let Some(session) = Session::open(root, focus, &target)? else {
             return Ok(None);
-        }
-        let mut writer = child.stdin.take().unwrap();
-        let (send, requests) = mpsc::channel::<Value>();
-        thread::spawn(move || {
-            for request in requests {
-                if writeln!(writer, "{request}").is_err() {
-                    break;
-                }
-            }
-            drop(writer);
-            let _ = child.wait();
-        });
+        };
+        let cfg = Config {
+            project: root
+                .file_name()
+                .unwrap_or_default()
+                .to_string_lossy()
+                .into_owned(),
+            focus: focus.into(),
+            target: target.clone(),
+            light: env::var("SVN_PANEL_THEME").as_deref() == Ok("light"),
+            strings: STRINGS.clone(),
+        };
+        let limit = env::var("SVN_PANEL_LOG_LIMIT")
+            .ok()
+            .and_then(|n| n.parse().ok())
+            .unwrap_or(50usize)
+            .clamp(1, 500);
+        let (send, requests) = mpsc::channel();
         let (inbox, events) = mpsc::channel();
+        let worker = Worker {
+            backend: Backend::new(svn, target, limit),
+            session,
+            requests,
+            inbox,
+            standalone,
+        };
         Ok(Some((
-            config,
-            Bridge {
+            cfg,
+            Self {
                 send,
                 events,
-                reader: Some(reader),
-                inbox,
-                standalone,
+                worker: Some(worker),
             },
         )))
     }
 
     pub fn listen(&mut self, wake: Waker) {
-        let Some(reader) = self.reader.take() else {
+        let Some(worker) = self.worker.take() else {
             return;
         };
-        if self.standalone {
-            // The backend responded and CPUI has opened the main window.
+        if worker.standalone {
             let _ = writeln!(io::stdout(), "ready");
         }
-        let inbox = self.inbox.clone();
-        thread::spawn(move || {
-            for line in reader.lines() {
-                let Ok(line) = line else {
-                    break;
-                };
-                let Ok(reply) = serde_json::from_str(&line) else {
-                    break;
-                };
-                if inbox.send(reply).is_err() {
-                    return;
-                }
-                wake.wake();
-            }
-            let _ = inbox.send(Reply {
-                op: "offline".into(),
-                data: Value::Null,
-                error: None,
-            });
-            wake.wake();
-        });
+        thread::spawn(move || worker.listen(wake));
     }
+}
+
+impl Worker {
+    fn listen(self, wake: Waker) {
+        let Self {
+            mut backend,
+            mut session,
+            requests,
+            inbox,
+            ..
+        } = self;
+        let replies = Replies { inbox, wake };
+        let events = replies.clone();
+        let (jobs, queue) = mpsc::channel::<(Value, Arc<AtomicBool>)>();
+        thread::spawn(move || {
+            for (request, cancel) in queue {
+                let op = request["op"].as_str().unwrap().to_owned();
+                events.send(&op, backend.handle(request, &cancel));
+            }
+        });
+        let mut cancel = Arc::new(AtomicBool::new(false));
+        loop {
+            match requests.recv_timeout(Duration::from_millis(200)) {
+                Err(RecvTimeoutError::Disconnected) => break,
+                Err(RecvTimeoutError::Timeout) => {
+                    if let Ok(Some(edit)) = session.focus() {
+                        replies.send("focus", Ok(edit.into()));
+                    }
+                }
+                Ok(request) => match request["op"].as_str().unwrap() {
+                    "cancel" => cancel.store(true, Ordering::Relaxed),
+                    "open" | "compare" | "merge" => {
+                        let replies = replies.clone();
+                        thread::spawn(move || {
+                            let op = request["op"].as_str().unwrap();
+                            replies.send(op, editor(op, request["path"].as_str().unwrap()));
+                        });
+                    }
+                    op => {
+                        if op == "log" {
+                            cancel = Arc::new(AtomicBool::new(false));
+                        }
+                        if jobs.send((request, cancel.clone())).is_err() {
+                            replies.send("offline", Ok(Value::Null));
+                            break;
+                        }
+                    }
+                },
+            }
+        }
+        cancel.store(true, Ordering::Relaxed);
+    }
+}
+
+/// Run editor actions independently so the temporary diff can outlive the panel.
+fn editor(op: &str, path: &str) -> Result<Value> {
+    let mut cmd = Command::new(env::current_exe()?);
+    cmd.args(["svn", op, path]);
+    if op == "compare" {
+        cmd.arg("BASE");
+    }
+    let result = cmd.output()?;
+    ensure!(
+        result.status.success(),
+        "{}",
+        String::from_utf8_lossy(&result.stderr).trim()
+    );
+    Ok(Value::Null)
 }
 
 /// Winc treats another click on a running status button as Stop. Finish the
 /// launcher once the window is ready, or once an existing window was signalled.
 fn launch_info() -> io::Result<()> {
     let mut window = Command::new(env::current_exe()?)
-        .arg("--info-window")
-        .args(env::args_os().skip(1))
+        .args(["--info-window", "svn", "panel", "info"])
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::null())
@@ -190,26 +338,19 @@ fn launch_info() -> io::Result<()> {
         return Ok(());
     }
     Err(io::Error::other(
-        "Could not open SVN information. Check Python and the graphical desktop.",
+        "Could not open SVN information. Check the graphical desktop.",
     ))
 }
 
-/// A log window has its own lifetime and can be focused again by Winc.
 pub fn history(target: Option<&str>) -> io::Result<()> {
     let mut cmd = Command::new(env::current_exe()?);
-    let mut args = env::args_os().skip(1);
-    cmd.args(args.by_ref().take(2));
-    args.next(); // replace the staging window's focus argument
+    cmd.args(["svn", "panel"]);
     if let Some(path) = target {
         cmd.args(["history", path]);
     } else {
         cmd.arg("log");
     }
-    let mut child = cmd
-        .args(args)
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .spawn()?;
+    let mut child = cmd.stdin(Stdio::null()).stdout(Stdio::null()).spawn()?;
     thread::spawn(move || {
         let _ = child.wait();
     });

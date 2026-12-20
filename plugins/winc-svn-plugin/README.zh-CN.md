@@ -4,26 +4,26 @@
 
 ## 准备和启用
 
-需要 Winc 0.3.798 及以上、Subversion 命令行客户端（建议 1.14 及以上）和 Python 3.9 及以上。无需安装 pip 包。
+需要 Winc 0.3.798 及以上和 Subversion 命令行客户端（建议 1.14 及以上）。
 
-- macOS 可使用 `brew install subversion python`。如果找不到 `winc`，在命令面板运行「Shell 命令：安装 winc 命令」。
-- Debian / Ubuntu 可使用 `sudo apt install subversion python3`。其他 Linux 发行版使用对应的包管理器。
-- Windows 请安装含 `svn.exe` 的 [Subversion 客户端](https://subversion.apache.org/packages.html#windows) 和 [Python 3](https://www.python.org/downloads/windows/)，选择将程序加入 PATH。
+- macOS 可使用 `brew install subversion`。如果找不到 `winc`，在命令面板运行「Shell 命令：安装 winc 命令」。
+- Debian / Ubuntu 可使用 `sudo apt install subversion`。其他 Linux 发行版使用对应的包管理器。
+- Windows 请安装含 `svn.exe` 的 [Subversion 客户端](https://subversion.apache.org/packages.html#windows)，选择将程序加入 PATH。
 
-在 Winc 终端检查 `svn --version --quiet`、`python3 --version`（Windows 用 `python --version`）以及 `winc --version`。从文件列表打开文件、并排比较和三栏合并需要 `winc` 命令。更改 PATH 后请重新启动 Winc。
+在 Winc 终端检查 `svn --version --quiet` 和 `winc --version`。从文件列表打开文件、并排比较和三栏合并需要 `winc` 命令。更改 PATH 后请重新启动 Winc。
 
-独立暂存、日志、仓库信息和差异预览窗口使用 Rust + CPUI，需要图形桌面。请从 [1.2.3 发布页](https://github.com/lizhian/winc-svn-plugin/releases/tag/v1.2.3) 下载平台 ZIP。macOS 13 及以上使用通用包，Windows 和 Linux 使用各自的 x64 包。无需安装 Rust 或 Tk。
+插件命令和 CPUI 窗口共用原生程序 `winc-svn-ui`，无需另装运行时。请从[发布页](https://github.com/lizhian/winc-svn-plugin/releases)下载与插件版本一致的平台 ZIP。macOS 13 及以上使用通用包，Windows 和 Linux 使用各自的 x64 包。独立窗口需要图形桌面。
 
 关闭旧版窗口，在「设置 → 模块」开启插件和终端。任选一种方式安装。
 
-- **官方列表或 Git 安装**　将同版本平台 ZIP 中的 `bin` 解压到固定位置，把该目录加入 PATH（macOS、Linux 请保留执行权限），重启 Winc。可在 Winc 终端用 `command -v winc-svn-ui` 或 Windows 的 `where.exe winc-svn-ui` 检查路径。升级时请同步更新图形程序。
-- **直接安装 ZIP**　在「设置 → 插件 → 添加插件」选择下载的 ZIP。插件直接调用包内的 `bin/winc-svn-ui`（Windows 带 `.exe`），无需另配图形程序。
+- **官方列表或 Git 安装**　将同版本平台 ZIP 中的 `bin` 解压到固定位置，把该目录加入 PATH（macOS、Linux 请保留执行权限），重启 Winc。可在 Winc 终端用 `command -v winc-svn-ui` 或 Windows 的 `where.exe winc-svn-ui` 检查路径。升级到 1.3.0 时请同步替换旧程序，否则暂存、提交和检出等命令无法运行。
+- **直接安装 ZIP**　在「设置 → 插件 → 添加插件」选择下载的 ZIP。插件直接调用包内的 `bin/winc-svn-ui`（Windows 带 `.exe`），无需单独配置程序路径。
 
-按提示启用并授权。清单申请执行 `svn`、用 Python 运行插件脚本，以及通过 `winc-svn-ui` 启动独立窗口。窗口通过本地管道连接 Python 脚本，脚本使用标准库调用 SVN 和 Winc。关闭「使用独立暂存和日志窗口」后快捷键会打开 Winc 原生对话框。
+按提示启用并授权。清单申请执行 `svn` 和 `winc-svn-ui svn …`。原生程序按需调用 SVN 和 Winc。关闭「使用独立暂存和日志窗口」后快捷键会打开 Winc 原生对话框，仍使用同一原生程序处理文件列表和提交。
 
 ## 提示语言和 Windows 路径
 
-「设置 → 插件 → SVN → 脚本提示语言」控制独立窗口、报错和改动列表标签。默认按 `LC_ALL`、`LC_MESSAGES`、`LANG` 的顺序读取首个非空值，未设置时读取系统区域信息。中文环境显示简体中文，其余环境显示英文。若 Winc 界面与系统语言不同，可手动选择 English 或简体中文。SVN 自身的输出和错误码会保留。可在同一页切换「独立窗口主题」。重新打开窗口后生效。
+「设置 → 插件 → SVN → 插件提示语言」控制独立窗口、报错和改动列表标签。默认按 `LC_ALL`、`LC_MESSAGES`、`LANG` 的顺序读取首个非空值，未设置时读取系统区域信息。中文环境显示简体中文，其余环境显示英文。若 Winc 界面与系统语言不同，可手动选择 English 或简体中文。SVN 自身的输出和错误码会保留。可在同一页切换「独立窗口主题」。重新打开窗口后生效。
 
 Windows 安装版可直接使用 PATH 中的 `bin\winc.cmd` 定位上一级的 `winc.exe`。便携版可把包含 `winc.exe` 的目录加入 PATH。插件支持检出到中文目录。部分 Windows 版 SVN 无法接收当前代码页不能表示的文件名。若出现 `E721113`，请使用支持该文件名的 SVN 客户端，核对工作副本状态后再重试。
 

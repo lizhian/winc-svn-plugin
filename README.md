@@ -4,12 +4,12 @@
 
 ## 安装
 
-1. 准备 Winc 0.3.798 或更高版本、Subversion 命令行客户端和 Python 3.9 或更高版本。并排差异和三栏合并还需要 `winc` 命令。
-2. 从 [GitHub Releases](https://github.com/lizhian/winc-svn-plugin/releases/tag/v1.2.3) 下载对应平台的 `winc-svn-plugin-1.2.3-*.zip`。macOS 13 及以上通用包支持 Apple 芯片及 Intel，Windows 和 Linux 包支持 x64。
-3. 关闭旧版 SVN 窗口，在「设置 → 插件 → 添加插件」选择下载的 ZIP，核对权限并启用。安装包内含 Rust + [CPUI](https://github.com/DEEIX-AI/cpui) 图形程序，无需安装 Rust、Tk 或第三方 Python 包。
+1. 准备 Winc 0.3.798 或更高版本和 Subversion 命令行客户端。在 Winc 终端运行 `svn --version --quiet` 检查。打开文件、并排差异和三栏合并还需要 `winc` 命令。
+2. 从 [GitHub Releases](https://github.com/lizhian/winc-svn-plugin/releases) 下载对应平台的插件 ZIP。开发版可从[三平台构建记录](https://github.com/lizhian/winc-svn-plugin/actions/workflows/test.yml)下载并解开外层压缩包，取出 `winc-svn-plugin-1.3.0-*.zip`。macOS 13 及以上通用包支持 Apple 芯片及 Intel，Windows 和 Linux 包支持 x64。
+3. 关闭旧版 SVN 窗口，在「设置 → 插件 → 添加插件」选择插件 ZIP，核对权限并启用。包内包含用 Rust 和 [CPUI](https://github.com/DEEIX-AI/cpui) 构建的 `winc-svn-ui`，无需安装其他运行时。
 4. 打开工作副本根目录。首次检出可在命令面板搜索「SVN：检出仓库」。私有仓库可先运行「SVN：连接仓库并验证身份」。
 
-**从 Winc 官方列表安装**　搜索 `lizhian.svn`。列表版从源码目录安装，独立窗口需要在 PATH 中找到 `winc-svn-ui`。将同版本平台 ZIP 中的 `bin` 解压到固定位置，把该目录加入 PATH 并重启 Winc。直接安装 ZIP 的用户可跳过这一步。
+**从 Winc 官方列表或 Git 安装**　搜索 `lizhian.svn`。将同版本平台 ZIP 中的 `bin` 解压到固定位置，把该目录加入 PATH 并重启 Winc。1.3.0 的暂存、提交、检出等命令和独立窗口都使用新版 `winc-svn-ui`，升级时请同步替换旧程序。直接安装 ZIP 的用户可跳过这一步。
 
 ### 仓库信息窗口
 
@@ -29,29 +29,26 @@
 - 选中一行查看完整说明、改动路径和复制来源。双击版本查看项目差异，双击路径查看单个文件的差异。
 - 输入关键词即时筛选已加载记录，回车搜索更早的提交。输入 `r123` 后按回车可按版本号查找。拖动分隔条调整各栏大小。
 
-在「设置 → 插件 → SVN → 脚本提示语言」可选择跟随系统、English 或简体中文。该设置控制独立窗口的界面和脚本报错。SVN 客户端保留自己的输出语言。
+在「设置 → 插件 → SVN → 插件提示语言」可选择跟随系统、English 或简体中文。该设置控制独立窗口的界面和插件报错。SVN 客户端保留自己的输出语言。
 
 [中文操作说明及全部快捷键](plugins/winc-svn-plugin/README.zh-CN.md) · [English](plugins/winc-svn-plugin/README.md) · [Winc 插件手册](https://winc.si/zh-cn/manual/plugins/) · [Git 操作参考](https://winc.si/zh-cn/manual/git/)
 
 ## 检查和打包
 
-开发和打包需要 Rust 稳定版、Cargo、Winc CLI、Python、`svn` 和 `svnadmin`。在仓库根目录运行以下命令，Windows 使用 `python` 代替 `python3`。
+开发和打包需要 Rust 稳定版、Cargo、Winc CLI、`svn` 和 `svnadmin`。在仓库根目录运行以下命令。
 
 ```sh
-python3 -B scripts/package.py
+cargo run --release --locked --manifest-path native/Cargo.toml --example package
 ```
 
-[打包脚本](scripts/package.py) 编译图形程序，将清单中的启动路径和权限限定到安装包内的程序，按目标系统保留对应快捷键，再用 Winc 校验、打包并逐文件核对。输出位于 `dist/`。macOS 上先用 `rustup target add aarch64-apple-darwin x86_64-apple-darwin` 安装两个编译目标，再加 `--universal` 可生成通用包。macOS 程序采用本机临时签名，未经过 Apple 公证。
+[打包程序](native/examples/package.rs) 编译原生程序，将清单中的启动路径和权限限定到安装包内的程序，按目标系统保留对应快捷键，再用 Winc 校验、打包并逐文件核对。输出位于 `dist/`。macOS 上先用 `rustup target add aarch64-apple-darwin x86_64-apple-darwin` 安装两个编译目标，在上述命令末尾加 `-- --universal` 可生成通用包。macOS 程序采用本机临时签名，未经过 Apple 公证。
 
-要直接加载[源码插件目录](plugins/winc-svn-plugin/)，请先运行 `cargo install --locked --path native` 并确保 Winc 的 PATH 能找到 `winc-svn-ui`。分发给其他用户时请使用上述打包脚本。
+要直接加载[源码插件目录](plugins/winc-svn-plugin/)，请先运行 `cargo install --locked --path native` 并确保 Winc 的 PATH 能找到 `winc-svn-ui`。分发给其他用户时请使用上述打包程序。
 
 ```sh
-cargo test --release --locked --manifest-path native/Cargo.toml
-python3 -B -m unittest discover -s tests -v
-python3 -B tests/check_package.py
-python3 -B tests/window_checks.py -v
+cargo test --release --locked --manifest-path native/Cargo.toml -- --include-ignored
 ```
 
-[三平台测试](https://github.com/lizhian/winc-svn-plugin/actions/workflows/test.yml) 覆盖 Windows Server 2025、Ubuntu 24.04 和 macOS 15。Rust 测试驱动 CPUI 控件，Python 测试在临时本地 SVN 仓库中验证实际操作。打包检查在 macOS 上验证通用包，需要两个编译目标。窗口测试会启动安装包中的程序，无显示器的 Linux 可用 `xvfb-run -a`。
+[三平台测试](https://github.com/lizhian/winc-svn-plugin/actions/workflows/test.yml) 覆盖 Windows Server 2025、Ubuntu 24.04 和 macOS 15。测试驱动 CPUI 控件并在临时 SVN 仓库中验证实际操作。上述测试命令包含真实窗口测试，请先打包。无显示器的 Linux 可在命令前加 `xvfb-run -a`，仅运行无界面测试时可去掉 `-- --include-ignored`。
 
-[清单](plugins/winc-svn-plugin/plugin.json) 使用 Winc v1 声明式接口。[CPUI 窗口](native/src/main.rs) 通过本地标准输入输出连接 [Python 后端](plugins/winc-svn-plugin/svn_panel.py)，与 Winc 原生对话框共用 [SVN 操作](plugins/winc-svn-plugin/svn_ui.py) 和 `winc-staged` 变更列表。Winc 暂未开放内置 Git 侧栏，相关建议见 [Winc #2230](https://github.com/DEEIX-AI/Winc/issues/2230)。
+[清单](plugins/winc-svn-plugin/plugin.json) 使用 Winc v1 声明式接口。简单操作直接调用 `svn`。[CPUI 窗口](native/src/main.rs) 在后台线程执行 [SVN 操作](native/src/svn/mod.rs)，与 Winc 原生对话框共用同一套实现和 `winc-staged` 变更列表。Winc 暂未开放内置 Git 侧栏，相关建议见 [Winc #2230](https://github.com/DEEIX-AI/Winc/issues/2230)。

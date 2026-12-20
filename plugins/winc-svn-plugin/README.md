@@ -4,26 +4,26 @@ Review and commit Subversion changes in Winc. The plugin ID is `lizhian.svn`. [�
 
 ## Requirements
 
-Use Winc 0.3.798 or newer, the Subversion CLI (1.14 or newer recommended) and Python 3.9 or newer. No pip packages are required.
+Use Winc 0.3.798 or newer and the Subversion CLI (1.14 or newer recommended).
 
-- macOS — `brew install subversion python`. Use the command palette to install the `winc` command if needed.
-- Linux — `sudo apt install subversion python3` on Debian or Ubuntu, or use your distribution's package manager.
-- Windows — install a [Subversion CLI](https://subversion.apache.org/packages.html#windows) and [Python 3](https://www.python.org/downloads/windows/) on PATH.
+- macOS — `brew install subversion`. Use the command palette to install the `winc` command if needed.
+- Linux — `sudo apt install subversion` on Debian or Ubuntu, or use your distribution's package manager.
+- Windows — install a [Subversion CLI](https://subversion.apache.org/packages.html#windows) on PATH.
 
-Verify `svn --version --quiet`, `python3 --version` (Windows uses `python`) and `winc --version` in Winc's terminal. Opening files from the picker and native two-way and three-way views require the Winc CLI.
+Verify `svn --version --quiet` and `winc --version` in Winc's terminal. Opening files from the picker and native two-way and three-way views require the Winc CLI.
 
-The staging, log, repository information and diff windows use Rust and CPUI on a graphical desktop. Download the universal ZIP for macOS 13 or later, or the matching x64 ZIP for Windows or Linux from [release 1.2.3](https://github.com/lizhian/winc-svn-plugin/releases/tag/v1.2.3). You can use it without installing Rust or Tk.
+Plugin commands and CPUI windows share the native `winc-svn-ui` executable. No extra runtime is required. Download the matching version from [Releases](https://github.com/lizhian/winc-svn-plugin/releases). Choose the universal ZIP for macOS 13 or newer, or the x64 ZIP for Windows or Linux. Standalone windows require a graphical desktop.
 
 Close previous SVN windows. Enable Plugins and Terminal in Settings → Modules. Choose one installation method.
 
-- **Registry or Git** — Extract the matching ZIP's `bin` directory to a permanent location, keep executable permissions on macOS and Linux, add that directory to PATH and restart Winc. Check with `command -v winc-svn-ui` or `where.exe winc-svn-ui` on Windows in Winc's terminal. Update the helper with the plugin.
+- **Registry or Git** — Extract the matching ZIP's `bin` directory to a permanent location, keep executable permissions on macOS and Linux, add that directory to PATH and restart Winc. Check with `command -v winc-svn-ui` or `where.exe winc-svn-ui` on Windows in Winc's terminal. Upgrade the helper with the plugin. Staging, commits and checkouts in 1.3.0 require the new helper.
 - **Plugin ZIP** — Select the downloaded ZIP in Settings → Plugins → Add Plugin. It uses the bundled `bin/winc-svn-ui` executable (`.exe` on Windows) without a separate helper installation.
 
-Review the process permissions for SVN, the Python adapter and `winc-svn-ui`. The window talks to the adapter through local pipes. The adapter calls SVN and Winc on demand. Disable **Use standalone staging and log windows** to use Winc dialogs for the shortcuts.
+Review the process permissions for `svn` and `winc-svn-ui svn …`. The native helper calls SVN and Winc on demand. Disable **Use standalone staging and log windows** to use Winc dialogs for the shortcuts. These dialogs still use the helper for file lists and commits.
 
 ## Message language and Windows paths
 
-In Settings → Plugins → SVN, **Script message language** controls the window, helper errors and list labels. Auto uses the first nonempty value of `LC_ALL`, `LC_MESSAGES` and `LANG`, then the system locale. Chinese locales use Simplified Chinese. Other locales use English. Choose English or 简体中文 to override detection. SVN keeps its own output language and error codes. You can also choose a light or dark theme for the standalone windows. Reopen the window for these settings to take effect.
+In Settings → Plugins → SVN, **Plugin language** controls the window, helper errors and list labels. Auto uses the first nonempty value of `LC_ALL`, `LC_MESSAGES` and `LANG`, then the system locale. Chinese locales use Simplified Chinese. Other locales use English. Choose English or 简体中文 to override detection. SVN keeps its own output language and error codes. You can also choose a light or dark theme for the standalone windows. Reopen the window for these settings to take effect.
 
 On Windows the plugin locates `winc.exe` one directory above the installed `bin\winc.cmd` launcher. For a portable installation, add the folder containing `winc.exe` to PATH. Checkout supports Unicode destination folders. Some Windows SVN clients reject filenames outside the active code page with `E721113`. Use a client that supports the filename and check working copy status before retrying.
 

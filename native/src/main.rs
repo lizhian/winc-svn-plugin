@@ -4,8 +4,10 @@ mod bridge;
 mod history;
 mod info;
 mod staging;
+mod svn;
 #[cfg(test)]
 mod tests;
+mod tools;
 mod view;
 
 use bridge::{Bridge, Config, Reply};
@@ -213,8 +215,33 @@ impl App for Desktop {
     }
 }
 
-fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let Some((cfg, bridge)) = Bridge::start()? else {
+fn main() {
+    if let Err(error) = run() {
+        eprintln!("{error}");
+        std::process::exit(1);
+    }
+}
+
+fn run() -> anyhow::Result<()> {
+    use std::io::Write;
+    let args: Vec<_> = std::env::args().skip(1).collect();
+    let args: Vec<_> = args.iter().map(String::as_str).collect();
+    let root = std::env::current_dir()?;
+    let svn = svn::Svn::new(root.clone());
+    let (panel, standalone) = match args.as_slice() {
+        ["--info-window", "svn", "panel", "info"] => (&args[3..], true),
+        ["svn", "panel", rest @ ..] => (rest, false),
+        ["svn", rest @ ..] => {
+            std::io::stdout().write_all(&svn::dispatch(&svn, rest)?)?;
+            return Ok(());
+        }
+        ["--version"] => {
+            println!("winc-svn-ui {}", env!("CARGO_PKG_VERSION"));
+            return Ok(());
+        }
+        _ => anyhow::bail!("Invalid Winc SVN command"),
+    };
+    let Some((cfg, bridge)) = Bridge::start(svn, &root, panel, standalone)? else {
         return Ok(());
     };
     let actions = Actions::new(bridge.send.clone());
@@ -251,7 +278,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             screen,
             preview: None,
         },
-    )?;
+    )
+    .map_err(|e| anyhow::anyhow!(e.to_string()))?;
     Ok(())
 }
 

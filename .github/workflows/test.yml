@@ -19,14 +19,10 @@ jobs:
         os: [ubuntu-24.04, windows-2025, macos-15]
     env:
       WINC_RELEASE: https://github.com/DEEIX-AI/Winc/releases/download/v0.3.798
-      PYTHONUTF8: '1'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        with:
-          python-version: '3.13'
 
       - name: Install SVN and Winc on Linux
         if: runner.os == 'Linux'
@@ -70,27 +66,31 @@ jobs:
             rustup target add x86_64-apple-darwin
           fi
 
-      - name: Test CPUI controls and keyboard navigation
+      - name: Test CPUI controls, SVN repositories and Winc commands
         working-directory: native
-        run: cargo test --release --locked
-
-      - name: Validate and pack with Winc
-        run: python -B tests/check_package.py
-
-      - name: Run local repository tests
-        if: ${{ !cancelled() }}
         run: |
           svn --version --quiet
           svnadmin --version --quiet
-          python -B -m unittest discover -s tests -v
+          cargo test --release --locked --bin winc-svn-ui --test commands --test manifest
 
-      - name: Open the packaged CPUI staging and log windows
+      - name: Validate and pack with Winc
+        working-directory: native
+        shell: bash
+        run: |
+          if [ "$RUNNER_OS" = macOS ]; then
+            cargo run --release --locked --example package -- --universal
+          else
+            cargo run --release --locked --example package
+          fi
+
+      - name: Open CPUI windows with bundled and external helpers
+        working-directory: native
         shell: bash
         run: |
           if [ "$RUNNER_OS" = Linux ]; then
-            xvfb-run -a python -B tests/window_checks.py -v
+            xvfb-run -a cargo test --release --locked --test windows -- --ignored
           else
-            python -B tests/window_checks.py -v
+            cargo test --release --locked --test windows -- --ignored
           fi
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
