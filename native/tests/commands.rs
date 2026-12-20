@@ -181,6 +181,8 @@ fn localization_and_locale_precedence() {
         ("", "en_GB", "zh-Hant-TW", "Staged"),
         ("zh-HK", "en_US", "en_US", "已暂存"),
         ("fr_FR.UTF-8", "", "zh_CN", "Staged"),
+        #[cfg(all(target_os = "linux", target_env = "gnu"))]
+        ("zh_WINC_MISSING.UTF-8", "", "C", "已暂存"),
     ] {
         let output = repo
             .command("?changed", &[("lang", "auto")])

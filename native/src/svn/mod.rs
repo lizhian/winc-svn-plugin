@@ -49,6 +49,22 @@ fn t(key: &'static str) -> &'static str {
     &STRINGS[key]
 }
 
+// A desktop can pass a locale that isn't installed on a minimal Linux system.
+// In that case SVN falls back to ASCII and cannot even open a Unicode WC.
+#[cfg(all(target_os = "linux", target_env = "gnu"))]
+static MISSING_LOCALE: LazyLock<bool> = LazyLock::new(|| {
+    // SAFETY: the empty C string requests the environment's locale. The new
+    // locale is private, never activated, and freed here on success.
+    unsafe {
+        let locale = libc::newlocale(libc::LC_ALL_MASK, c"".as_ptr(), std::ptr::null_mut());
+        if locale.is_null() {
+            return true;
+        }
+        libc::freelocale(locale);
+        false
+    }
+});
+
 fn program(name: &str) -> Result<Command> {
     let path = crate::tools::executable(name).with_context(|| {
         t("script.toolMissing").replace("{program}", &format!("{name}{}", env::consts::EXE_SUFFIX))
@@ -78,6 +94,10 @@ impl Svn {
 
     fn run_in(&self, cwd: &Path, args: &[&str], input: Option<&str>) -> Result<Vec<u8>> {
         let mut cmd = program("svn")?;
+        #[cfg(all(target_os = "linux", target_env = "gnu"))]
+        if *MISSING_LOCALE {
+            cmd.env("LC_ALL", "C.UTF-8");
+        }
         cmd.current_dir(cwd).arg("--non-interactive").args(args);
         let result = if let Some(message) = input {
             let mut child = cmd
