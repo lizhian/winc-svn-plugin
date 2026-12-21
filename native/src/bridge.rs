@@ -320,7 +320,31 @@ fn editor(op: &str, path: &str) -> Result<Value> {
     Ok(Value::Null)
 }
 
+#[cfg(windows)]
+fn prevent_stdio_inheritance() -> io::Result<()> {
+    use windows_sys::Win32::{
+        Foundation::{HANDLE_FLAG_INHERIT, INVALID_HANDLE_VALUE, SetHandleInformation},
+        System::Console::{GetStdHandle, STD_ERROR_HANDLE, STD_INPUT_HANDLE, STD_OUTPUT_HANDLE},
+    };
+    // Redirecting the child's stdio alone still lets CreateProcess inherit
+    // Winc's original pipe handles alongside the private readiness pipe.
+    for stream in [STD_INPUT_HANDLE, STD_OUTPUT_HANDLE, STD_ERROR_HANDLE] {
+        // SAFETY: these are borrowed process handles. Leave absent streams alone.
+        let handle = unsafe { GetStdHandle(stream) };
+        if handle.is_null() || handle == INVALID_HANDLE_VALUE {
+            continue;
+        }
+        // SAFETY: only clear the inheritance flag, without closing the stream.
+        if unsafe { SetHandleInformation(handle, HANDLE_FLAG_INHERIT, 0) } == 0 {
+            return Err(io::Error::last_os_error());
+        }
+    }
+    Ok(())
+}
+
 fn window_command() -> io::Result<Command> {
+    #[cfg(windows)]
+    prevent_stdio_inheritance()?;
     let mut cmd = Command::new(env::current_exe()?);
     cmd.args(["--window", "svn", "panel"]).stdin(Stdio::null());
     #[cfg(unix)]
@@ -340,12 +364,26 @@ fn launch_window(args: &[&str]) -> io::Result<()> {
         .stdout(Stdio::piped())
         .stderr(Stdio::null())
         .spawn()?;
-    let mut ready = String::new();
-    BufReader::new(window.stdout.take().unwrap()).read_line(&mut ready)?;
-    if ready.trim() == "ready" || window.wait()?.success() {
+    let mut pipe = BufReader::new(window.stdout.take().unwrap());
+    let mut reply = String::new();
+    pipe.read_line(&mut reply)?;
+    if reply.trim_end() == "ready" {
         return Ok(());
     }
-    Err(io::Error::other(STRINGS["ui.launchFailed"].clone()))
+    // A reused window exits successfully without writing a readiness message.
+    // Drain any multiline startup error before waiting for the child to exit.
+    pipe.read_to_string(&mut reply)?;
+    let status = window.wait()?;
+    if status.success() {
+        return Ok(());
+    }
+    let reason = reply
+        .strip_prefix("error ")
+        .map_or_else(|| status.to_string(), |s| s.trim_end().to_owned());
+    Err(io::Error::other(format!(
+        "{} {reason}",
+        STRINGS["ui.launchFailed"]
+    )))
 }
 
 pub fn history(target: Option<&str>) -> io::Result<()> {

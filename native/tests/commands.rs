@@ -122,6 +122,8 @@ fn every_window_launcher_reports_failure_before_ready() {
         assert!(output.stdout.is_empty(), "{id}");
         let error = String::from_utf8_lossy(&output.stderr);
         assert!(error.contains("无法打开 SVN 窗口"), "{id}: {error}");
+        assert!(error.contains("os error"), "{id}: {error}");
+        assert!(!error.contains("图形桌面"), "{id}: {error}");
     }
 }
 

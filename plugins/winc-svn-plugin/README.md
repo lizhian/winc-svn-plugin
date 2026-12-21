@@ -16,7 +16,7 @@ Plugin commands and CPUI windows share the native `winc-svn-ui` executable. No e
 
 Close previous SVN windows. Enable Plugins and Terminal in Settings → Modules. Choose one installation method.
 
-- **Registry or Git** — Extract the matching ZIP's `bin` directory to a permanent location, keep executable permissions on macOS and Linux, add that directory to PATH and restart Winc. Upgrade the helper with the plugin. Run `winc-svn-ui --version` in Winc's terminal to confirm version 1.3.1.
+- **Registry or Git** — Extract the matching ZIP's `bin` directory to a permanent location, keep executable permissions on macOS and Linux, add that directory to PATH and restart Winc. Upgrade the helper with the plugin. Run `winc-svn-ui --version` in Winc's terminal to confirm version 1.3.2.
 - **Plugin ZIP** — Select the downloaded ZIP in Settings → Plugins → Add Plugin. It uses the bundled `bin/winc-svn-ui` executable (`.exe` on Windows) without a separate helper installation.
 
 Review the process permissions for `svn` and `winc-svn-ui svn …`. The native helper calls SVN and Winc on demand. Disable **Use standalone staging and log windows** to use Winc dialogs for the shortcuts. These dialogs still use the helper for file lists and commits.

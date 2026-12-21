@@ -16,6 +16,7 @@ use history::History;
 use info::Info;
 use serde_json::Value;
 use staging::Stage;
+use std::io::Write;
 use std::sync::mpsc::Sender;
 use view::{Diff, Prompt, options};
 
@@ -216,19 +217,23 @@ impl App for Desktop {
 }
 
 fn main() {
-    if let Err(error) = run() {
-        eprintln!("{error}");
+    let args: Vec<_> = std::env::args().skip(1).collect();
+    let args: Vec<_> = args.iter().map(String::as_str).collect();
+    if let Err(error) = run(&args) {
+        if args.first() == Some(&"--window") {
+            // The launcher reads startup failures on the private ready pipe.
+            let _ = writeln!(std::io::stdout(), "error {error}");
+        } else {
+            eprintln!("{error}");
+        }
         std::process::exit(1);
     }
 }
 
-fn run() -> anyhow::Result<()> {
-    use std::io::Write;
-    let args: Vec<_> = std::env::args().skip(1).collect();
-    let args: Vec<_> = args.iter().map(String::as_str).collect();
+fn run(args: &[&str]) -> anyhow::Result<()> {
     let root = std::env::current_dir()?;
     let svn = svn::Svn::new(root.clone());
-    let (panel, standalone) = match args.as_slice() {
+    let (panel, standalone) = match args {
         ["--window", "svn", "panel", rest @ ..] => (rest, true),
         ["svn", "panel", rest @ ..] => (rest, false),
         ["svn", rest @ ..] => {
