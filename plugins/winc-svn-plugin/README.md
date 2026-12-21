@@ -86,3 +86,7 @@ The launcher exits as soon as the staging, log, file history or repository infor
 - Use repository-relative branch paths such as `^/branches/release`. Creating a branch copies the current repository URL at HEAD and commits immediately, excluding local edits. Switching updates the working copy. Preview merges first, then review and commit the result separately. Run cleanup only when no other SVN client is writing to the working copy.
 
 Winc's [declarative plugin API](https://winc.si/zh-cn/manual/plugins/) provides dialogs, tools and menus. The standalone CPUI windows complement the native dialogs. See [Winc #2230](https://github.com/DEEIX-AI/Winc/issues/2230) for the proposal to reuse Winc's built-in commit sidebar.
+
+## License
+
+[MITNC-1.0](LICENSE)

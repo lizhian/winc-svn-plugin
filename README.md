@@ -54,3 +54,7 @@ cargo test --release --locked --manifest-path native/Cargo.toml -- --include-ign
 Windows 打包后还可运行 `pwsh -File native/tests/windows-pipes.ps1`。它逐一执行六个窗口命令，检查启动器退出后 200 毫秒内标准输出和错误管道是否都已关闭，并确认独立窗口仍然打开。
 
 [清单](plugins/winc-svn-plugin/plugin.json) 使用 Winc v1 声明式接口。简单操作直接调用 `svn`。[CPUI 窗口](native/src/main.rs) 在后台线程执行 [SVN 操作](native/src/svn/mod.rs)，与 Winc 原生对话框共用同一套实现和 `winc-staged` 变更列表。Winc 暂未开放内置 Git 侧栏，相关建议见 [Winc #2230](https://github.com/DEEIX-AI/Winc/issues/2230)。
+
+## License
+
+[MITNC-1.0](LICENSE)

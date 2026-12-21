@@ -104,3 +104,7 @@ Windows 安装版可直接使用 PATH 中的 `bin\winc.cmd` 定位上一级的 `
 面向本地工作副本。独立窗口使用 CPUI，原生对话框继续可用。Winc v1 尚未提供接入内置 Git 侧栏的接口，详见 [Winc #2230](https://github.com/DEEIX-AI/Winc/issues/2230)。只打开工作副本的子目录时，请改为打开含 `.svn` 的根目录。
 
 [Winc 插件手册](https://winc.si/zh-cn/manual/plugins/) · [Winc Git 操作](https://winc.si/zh-cn/manual/git/) · [Subversion](https://subversion.apache.org/)
+
+## License
+
+[MITNC-1.0](LICENSE)

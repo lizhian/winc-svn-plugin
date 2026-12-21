@@ -7,7 +7,7 @@
   "description": "%plugin.description%",
   "version": "1.3.2",
   "winc": ">=0.3.798",
-  "license": "MIT",
+  "license": "LicenseRef-MITNC-1.0",
   "permissions": [
     {"kind": "process", "command": "winc-svn-ui", "args": ["svn"]},
     {"kind": "process", "command": "svn"}
