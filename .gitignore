@@ -2,4 +2,5 @@
 /dist/
 /winc-svn-plugin-*.zip
 /native/target/
+/native/target-baseline/
 /plugins/winc-svn-plugin/.winc-bin/
