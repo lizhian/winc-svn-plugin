@@ -47,6 +47,10 @@ jobs:
           echo '${{ matrix.sha256 }}  winc.deb' | sha256sum -c -
           sudo apt-get update -qq
           sudo apt-get install -y --no-install-recommends subversion ./winc.deb
+          # Winc's own binary is built for glibc 2.28, so the baseline container can run it.
+          mkdir -p winc-bin
+          dpkg-deb -x winc.deb winc-deb
+          cp winc-deb/usr/bin/winc winc-bin/
 
       - name: Install SVN and Winc on Windows
         if: runner.os == 'Windows'
@@ -91,12 +95,29 @@ jobs:
       - name: Validate and pack with Winc
         working-directory: native
         shell: bash
+        env:
+          WINC_BASELINE_BIN: ${{ runner.temp }}/winc-bin
         run: |
-          if [ "$RUNNER_OS" = macOS ]; then
+          if [ "$RUNNER_OS" = Linux ]; then
+            # Build the shipped binary in the same glibc 2.28 container as Winc itself.
+            CARGO_TARGET_DIR="$GITHUB_WORKSPACE/native/target-baseline" \
+              bash ../.github/scripts/linux-baseline.sh \
+              cargo run --release --locked --example package
+          elif [ "$RUNNER_OS" = macOS ]; then
             cargo run --release --locked --example package -- --universal
           else
             cargo run --release --locked --example package
           fi
+
+      - name: Verify Linux glibc baseline
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          mkdir -p native/target-baseline/package-check
+          unzip -o -q dist/winc-svn-plugin-*.zip bin/winc-svn-ui -d native/target-baseline/package-check
+          bash .github/scripts/linux-baseline.sh \
+            bash .github/scripts/verify-linux-baseline.sh \
+            native/target-baseline/package-check/bin/winc-svn-ui
 
       - name: Test the packaged sidebar process
         working-directory: native
